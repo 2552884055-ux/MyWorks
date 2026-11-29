@@ -2,8 +2,8 @@
 <!-- Launch file for Livox MID360 LiDAR -->
 
 	<arg name="rviz" default="true" />
-	<arg name="build_2dmap" default="true" />
-	<arg name="laser_scan_en" default="true" />
+	<arg name="build_2dmap" default="false" />
+	<arg name="laser_scan_en" default="false" />
 	<!-- true or false -->
 	<rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml" />
 

@@ -4,7 +4,7 @@
 
 	<!-- true or false -->
 	<arg name="rviz" default="true" />	
-	<arg name="laser_scan_en" default="true" />
+	<arg name="laser_scan_en" default="false" />
 	<arg name="tfDate_pulish_en" default="true" />
 
 	<param name="feature_extract_enable" type="bool" value="0"/>

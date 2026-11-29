@@ -10,11 +10,10 @@
 | [`src/reve`](src/reve) | 从带径向多普勒速度的点云估计雷达自身的三轴速度 |
 | [`src/livox_ros_driver2`](src/livox_ros_driver2) | MID360 的 ROS 驱动和点云消息定义 |
 | [`src/tof_velocity_guard`](src/tof_velocity_guard/README.md) | 接收 STM32 四路 ToF 测距，并根据距离限制速度指令 |
-| `src/octomap_mapping`、`src/pointcloud_to_laserscan`、`src/pcd2pgm_package` | 地图转换与二维导航相关的辅助模块 |
 
 ## 构建
 
-在 Ubuntu 20.04 和 ROS Noetic 环境中，准备 Catkin、C++ 和 Fortran 编译器、PCL、Eigen、Livox SDK2 与 `catkin_simple`。编译整个工作空间还需要 `tf2_sensor_msgs`、`octomap`、`octomap_msgs`、`octomap_ros` 等 ROS 依赖，具体依赖见各包的 `package.xml` 和 `CMakeLists.txt`。SDK2 和 Catkin 扩展需能被 CMake 找到。
+在 Ubuntu 20.04 和 ROS Noetic 环境中，准备 Catkin、C++ 和 Fortran 编译器、PCL、Eigen、Livox SDK2 与 `catkin_simple`，具体依赖见各包的 `package.xml` 和 `CMakeLists.txt`。SDK2 和 Catkin 扩展需能被 CMake 找到。
 
 ```bash
 git clone https://github.com/2552884055-ux/MyWorks.git
