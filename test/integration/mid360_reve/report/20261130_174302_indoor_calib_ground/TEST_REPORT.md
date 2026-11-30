@@ -2,8 +2,8 @@
 
 - **测试日期**：2026-11-30
 - **测试工程**：`MyWorks`（`FAST_LIO_GLOBAL` + `ti_mmwave_rospkg` + `radar_ego_velocity_estimator`）
-- **配置文件**：[`src/FAST_LIO_GLOBAL/config/mid360.yaml`](../../../../src/FAST_LIO_GLOBAL/config/mid360.yaml)
-- **测试数据包**：[`src/FAST_LIO_GLOBAL/rosbag/mid360_reve_25deg_indoor_calib_20261130_174302.bag`](../../../../src/FAST_LIO_GLOBAL/rosbag/mid360_reve_25deg_indoor_calib_20261130_174302.bag)
+- **配置文件**：[`src/FAST_LIO_GLOBAL/config/mid360.yaml`](../../../../../src/FAST_LIO_GLOBAL/config/mid360.yaml)
+- **测试数据包**：`src/FAST_LIO_GLOBAL/rosbag/mid360_reve_25deg_indoor_calib_20261130_174302.bag`（已归档/替换）
 
 ---
 
