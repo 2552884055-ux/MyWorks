@@ -63,6 +63,7 @@ namespace ego_planner
     FSM_EXEC_STATE exec_state_;
     int continously_called_times_{0};
 
+    bool odom_twist_in_body_frame_;
     Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_; // odometry state
     Eigen::Quaterniond odom_orient_;
 

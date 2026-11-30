@@ -4,6 +4,7 @@
   <arg name="map_size_z_"/>
 
   <arg name="odometry_topic"/>
+  <arg name="odom_twist_in_body_frame" default="false"/>
   <arg name="camera_pose_topic" default="/grid_map/pose"/>
   <arg name="depth_topic" default="/grid_map/depth"/>
   <arg name="cloud_topic"/>
@@ -49,6 +50,7 @@
     <remap from = "/grid_map/depth" to = "$(arg depth_topic)"/>
 
     <!-- planning fsm -->
+    <param name="fsm/odom_twist_in_body_frame" value="$(arg odom_twist_in_body_frame)" type="bool"/>
     <param name="fsm/flight_type" value="$(arg flight_type)" type="int"/>
     <param name="fsm/manual_goal_height" value="$(arg manual_goal_height)" type="double"/>
     <param name="fsm/thresh_replan" value="1.5" type="double"/>

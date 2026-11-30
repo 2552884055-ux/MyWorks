@@ -1,0 +1,12 @@
+<launch>
+  <arg name="start_driver" default="true" />
+
+  <include if="$(arg start_driver)" file="$(find livox_ros_driver2)/launch_ROS1/msg_MID360.launch" />
+
+  <rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml" />
+  <param name="pcd_save/pcd_save_en" type="bool" value="false" />
+  <param name="publish/path_en" type="bool" value="true" />
+  <node pkg="fast_lio_global" type="fastlio_mapping_global" name="fastlio_mid360"
+        output="screen" required="true" />
+  <node pkg="fast_lio_global" type="body_kinematics.py" name="body_kinematics" output="screen" />
+</launch>

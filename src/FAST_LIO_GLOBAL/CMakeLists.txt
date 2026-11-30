@@ -71,11 +71,13 @@ include_directories(
 add_message_files(
   FILES
   Pose6D.msg
+  BodyKinematics.msg
 )
 
 generate_messages(
  DEPENDENCIES
  geometry_msgs
+ std_msgs
 )
 
 catkin_package(
@@ -85,13 +87,14 @@ catkin_package(
 )
 
 install(PROGRAMS
+  scripts/body_kinematics.py
   scripts/global_localization.py
   scripts/publish_initial_pose.py
   scripts/transform_fusion.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
-install(DIRECTORY launch
+install(DIRECTORY launch config
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
 )
 

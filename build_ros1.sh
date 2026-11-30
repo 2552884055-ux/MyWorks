@@ -3,6 +3,8 @@
 set -eo pipefail
 workspace_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$workspace_dir"
+build_args=("$@")
+set --
 source /opt/ros/noetic/setup.bash
 
 if [[ -f "$workspace_dir/.build_deps/mavros-root/setup-local.bash" ]]; then
@@ -29,4 +31,26 @@ if [[ -f "$workspace_dir/.build_deps/livox-build/sdk_core/liblivox_lidar_sdk_sta
     )
 fi
 
-catkin_make -j2 -l4 -DROS_EDITION=ROS1 -DCMAKE_BUILD_TYPE=Release "${dependency_options[@]}" "$@"
+cmake_options=(-DROS_EDITION=ROS1 -DCMAKE_BUILD_TYPE=Release "${dependency_options[@]}")
+build_host=$(hostname -s)
+if [[ ${build_host,,} != visbotowl ]]; then
+    exec catkin_make "${cmake_options[@]}" "${build_args[@]}"
+fi
+
+# Keep compiler children on one allowed CPU. CPU 0 is a low-power core on this board.
+set -- "${build_args[@]}"
+build_args=()
+while (( $# )); do
+    case "$1" in
+        -j|--jobs)
+            if [[ ${2:-} =~ ^[0-9]+$ ]]; then shift; fi
+            ;;
+        -j[0-9]*|--jobs=*) ;;
+        *) build_args+=("$1") ;;
+    esac
+    shift
+done
+build_cpu=$(awk '/^Cpus_allowed_list:/ {split($2, cpus, /[-,]/); print cpus[1]}' /proc/self/status)
+export CMAKE_BUILD_PARALLEL_LEVEL=1
+exec taskset -c "$build_cpu" nice -n 19 ionice -c 3 chrt --idle 0 \
+    catkin_make -j1 -l1 "${cmake_options[@]}" "${build_args[@]}"

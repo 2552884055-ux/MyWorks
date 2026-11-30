@@ -1,8 +1,9 @@
 <launch>
-  <!-- FAST-LIO publishes odometry and registered points in camera_init. -->
-  <arg name="odom_topic" default="/Odometry"/>
-  <arg name="cloud_topic" default="/cloud_registered"/>
-  <arg name="frame_id" default="camera_init"/>
+  <!-- The FAST-LIO output adapter publishes vehicle-center odometry and points in planning_map. -->
+  <arg name="odom_topic" default="/body_odometry"/>
+  <arg name="odom_twist_in_body_frame" default="$(eval arg('odom_topic') == '/body_odometry')"/>
+  <arg name="cloud_topic" default="$(eval '/planning/cloud_registered' if arg('odom_topic') == '/body_odometry' else '/cloud_registered')"/>
+  <arg name="frame_id" default="$(eval 'planning_map' if arg('odom_topic') == '/body_odometry' else 'camera_init')"/>
   <arg name="goal_topic" default="/move_base_simple/goal"/>
   <arg name="position_cmd_topic" default="/position_cmd"/>
   <arg name="goal_height" default="1.0"/>
@@ -10,7 +11,7 @@
   <arg name="map_size_x" default="40.0"/>
   <arg name="map_size_y" default="40.0"/>
   <arg name="map_size_z" default="4.0"/>
-  <!-- camera_init starts at the sensor, so the local map extends below its origin. -->
+  <!-- planning_map starts at the vehicle center, so the local map extends below its origin. -->
   <arg name="ground_height" default="-0.5"/>
   <arg name="max_vel" default="2.0"/>
   <arg name="max_acc" default="3.0"/>
@@ -20,6 +21,7 @@
     <arg name="map_size_x_" value="$(arg map_size_x)"/>
     <arg name="map_size_y_" value="$(arg map_size_y)"/>
     <arg name="map_size_z_" value="$(arg map_size_z)"/>
+    <arg name="odom_twist_in_body_frame" value="$(arg odom_twist_in_body_frame)"/>
     <arg name="odometry_topic" value="$(arg odom_topic)"/>
     <arg name="cloud_topic" value="$(arg cloud_topic)"/>
     <arg name="frame_id" value="$(arg frame_id)"/>

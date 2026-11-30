@@ -18,14 +18,16 @@ mapping:
     fov_degree:    360
     det_range:     100.0
     extrinsic_est_en:  false      # true: enable the online estimation of IMU-LiDAR extrinsic
+    # 点云坐标到 MID360 内置 IMU。两者的轴同向，平移为 IMU 芯片偏移的反向，单位米。
     extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
-    extrinsic_R: [ 1, 0, 0,
-                   0, 1, 0,
-                   0, 0, 1]
-    #yaw 25
-    # extrinsic_R: [ 0.9063078, -0.4226183, 0,
-    #                0.4226183, 0.9063078, 0,
-    #                0, 0, 1]
+    extrinsic_R: [ 1.0, 0.0, 0.0,
+                   0.0, 1.0, 0.0,
+                   0.0, 0.0, 1.0 ]
+
+body_kinematics:
+    # MID360 内置 IMU 在机体 FLU 中的位置（米）和安装姿态（度，sxyz：180° 偏航反装 + 机头前倾 25°）。
+    imu_position: [-0.00875224, -0.02329, 0.04225897]
+    imu_rpy_deg: [0.0, -25.0, 180.0]
 
 publish:
     path_en:  false
@@ -44,7 +46,13 @@ radar:
     frame_id: "radar_reve"
     covariance_scale: 1.0
     chi2_thr: 16.0
-    time_tol: 0.05             # 最大观测年龄，单位秒
-    time_offset: 0.0           # 加到 REVE 时间戳上的校正量，单位秒
-    extrinsic_T: []            # IMU 原点指向雷达原点，在 IMU 系表达，单位米
-    extrinsic_R: []            # 雷达到 IMU 的旋转矩阵，按行填写
+    time_tol: 0.18             # 最大观测年龄，单位秒（需大于 |time_offset| + 抖动余量）
+    time_offset: -0.112        # 加到 REVE 时间戳上的校正量，单位秒（实测 REVE 滞后约 112 ms）
+    # 尺量基准为机体 FLU 几何中心，MID360 底面中心为 (0, 0, 35) mm，实测相对机头 180° 偏航且前倾 25°。
+    # 毫米波雷达原点约 (125, -11, -20) mm，新支架实测波束下倾约 27.3°（比 MID360 多低头约 2.3°）。
+    # 平移为毫米波雷达原点在 MID360 内置 IMU 坐标中的位置，单位米。
+    extrinsic_T: [ -0.14753248, -0.01229000, 0.00010035 ]
+    # REVE 的 TI 轴为 X 右、Y 前、Z 上。旋转矩阵按行填写，从 REVE 转到内置 IMU（已由新支架运动 bag 校准）。
+    extrinsic_R: [  0.02402808, -0.99886818, -0.04104892,
+                    0.99876461,  0.02577158, -0.04248612,
+                    0.04349593, -0.03997735,  0.99825343 ]

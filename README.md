@@ -26,6 +26,8 @@ source devel/setup.bash
 
 [`build_ros1.sh`](build_ros1.sh) 会在需要时从 ROS1 模板生成 Livox 的 `package.xml`，并调用 `catkin_make`。本地依赖目录、构建产物、运行日志和示例 bag 不随仓库提供。
 
+在主机 `VisbotOWL` 上，构建脚本绑定一个可用 CPU 核心，使用单任务 make、空闲 CPU 调度和空闲 I/O 优先级。其他主机沿用 Catkin 的默认并行编译策略，也可用 `./build_ros1.sh -j4` 指定并行任务数。
+
 ## 分阶段运行
 
 要查找或复现现有测试，从[项目测试索引](test/README.md)进入。
@@ -65,6 +67,31 @@ rosbag play src/reve/demo_datasets/demo_ti_mmwave_rospkg_format.bag
 ```
 
 示例输入为 `/ti_mmwave/radar_scan_pcl` 和 `/sensor_platform/radar_right/trigger`。TI 点云适配要求 `PointCloud2` 包含 `x`、`y`、`z`、`intensity`、`velocity` 字段。实机需另行准备与固件兼容的采集驱动。如果驱动只发布点云，可设置 `run_without_trigger:=true`，并检查点云时间戳。
+
+### 接入 MID360 实机
+
+当前 [Livox 配置](src/livox_ros_driver2/config/MID360_config.json) 对应雷达 `192.168.1.3` 和本机网口 `eth0` 的 `192.168.1.221/24`。在项目根目录运行以下命令，启动 Livox 驱动和 FAST-LIO，并通过独立的 ROS Master 隔离本机已有的 ROS 节点。
+
+```bash
+source devel/setup.bash
+mkdir -p src/FAST_LIO_GLOBAL/Log
+export ROS_MASTER_URI=http://127.0.0.1:11321 ROS_IP=127.0.0.1
+roslaunch fast_lio_global mid360_live.launch
+```
+
+雷达在启动时应保持静止，等待 IMU 初始化。驱动发布 `/livox/lidar` 和 `/livox/imu`，FAST-LIO 发布 `/Odometry`、`/cloud_registered` 和 `/path`。查看话题的终端也需加载 `devel/setup.bash` 并设置相同的 `ROS_MASTER_URI`。如果同一 ROS Master 已有兼容的 Livox 驱动在发布这两个输入话题，可用 `start_driver:=false` 启动。
+
+独立的转换节点订阅 MyWorks 的 `/Odometry`。用 `rostopic echo /body_kinematics` 查看机体几何中心的位置 `position`（m）、起始机体系速度 `linear_velocity`（m/s）和当前机体系速度 `body_linear_velocity`（m/s，前、左、上）。位置和起始机体系速度均沿第一帧机体的固定坐标轴表达，原点取第一帧机体中心。机身水平启动时，固定系的 Z 轴竖直向上。节点使用相邻里程计姿态估算角速度并补偿安装偏移，第二帧起发布结果。安装参数位于 `mid360.yaml` 的 `body_kinematics` 段。
+
+### 用机体中心进行 EGO 路径规划
+
+启动上面的 `mid360_live.launch`，静置机体等待初始化。在加载相同工作空间和 ROS Master 的另一终端运行：
+
+```bash
+roslaunch ego_planner run_with_fastlio.launch
+```
+
+EGO 订阅机体中心里程计 `/body_odometry` 与障碍物点云 `/planning/cloud_registered`。两者的固定参考系均为 `planning_map`。初始化时取机体中心为原点，Z 沿静止 MID360 测得的向上方向，X 沿机头的水平投影，Y 向左。RViz 的 Fixed Frame 和目标点坐标系均选 `planning_map`。里程计的速度遵循 ROS 约定，沿 `vehicle_center` 的前、左、上轴表达；规划器用同帧姿态将其转到地图系。
 
 ### 单独验证 FAST-LIO
 
