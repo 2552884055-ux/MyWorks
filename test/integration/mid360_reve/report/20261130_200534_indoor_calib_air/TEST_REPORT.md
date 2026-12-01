@@ -98,6 +98,8 @@ radar:
 
 ## 4. 测试曲线与对比图
 
+> **绘图规范与导出格式**：以下插图均由全局硕士论文绘图配置 [`../../scripts/thesis_plot_style.py`](../../scripts/thesis_plot_style.py) 与 [`../../scripts/plot_mid360_reve_figures.py`](../../scripts/plot_mid360_reve_figures.py) 基于原始无损数据（[`data/raw_data.npz`](data/raw_data.npz)）生成，同目录同步提供 **PDF 矢量图、SVG 矢量图与 600 DPI PNG 高清位图**，并支持 `--lang zh`（默认）/ `--lang en` 切换。
+
 ### 4.1 三轴速度对齐与融合残差曲线
 展示 IMU 坐标系下融合前 FAST-LIO、融合后 FAST-LIO 与校准后的 REVE 速度三轴时序对比，以及三维速度差 $\|\mathbf{v}_{\text{fused}}-\mathbf{v}_{\text{base}}\|$。
 
