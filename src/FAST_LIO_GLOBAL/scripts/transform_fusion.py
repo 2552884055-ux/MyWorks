@@ -55,7 +55,7 @@ def transform_fusion():
 
             localization.header.stamp = cur_odom.header.stamp
             localization.header.frame_id = 'pcd_map'
-            localization.child_frame_id = 'body'
+            localization.child_frame_id = 'mid360_imu'
             # rospy.loginfo_throttle(1, '{}'.format(np.matmul(T_map_to_odom, T_odom_to_base_link)))
             pub_localization.publish(localization)
 

@@ -38,27 +38,17 @@
 
 ## 离线回放与录制命令
 
-### 1. 离线回放验证融合（只播放传感器输入话题，避免与旧 `/Odometry` 冲突）
+### 1. 一键离线回放 + RViz 可视化（推荐）
 ```bash
-# 建议先设置 use_sim_time
-rosparam set use_sim_time true
-
-# 终端 1：加载配置及核心建图参数，启动 fastlio_mapping_global（按需设置 radar/radar_en true 或 false）
 cd /home/orangepi/MyWorks && source devel/setup.bash
-rosparam load src/FAST_LIO_GLOBAL/config/mid360.yaml
-rosparam set feature_extract_enable false
-rosparam set point_filter_num 3
-rosparam set max_iteration 3
-rosparam set filter_size_surf 0.5
-rosparam set filter_size_map 0.5
-rosparam set cube_side_length 1000
-rosparam set pcd_save/pcd_save_en false
-rosparam set radar/radar_en true
-rosrun fast_lio_global fastlio_mapping_global
 
-# 终端 2：回放数据包
-rosbag play --clock src/FAST_LIO_GLOBAL/rosbags/mid360_reve_25deg_indoor_calib_air_20261130_200534.bag \
-  --topics /livox/lidar /livox/imu /reve/velocity
+# 默认回放当前基准包并开启雷达融合（radar_en:=false 可切换纯激光对比）
+roslaunch test/integration/mid360_reve/replay_rviz.launch
+
+# 指定其他数据包、关闭融合或调整倍速
+roslaunch test/integration/mid360_reve/replay_rviz.launch \
+  bag_path:="$PWD/src/FAST_LIO_GLOBAL/rosbags/<你的bag>.bag" \
+  radar_en:=true rate:=1.0
 ```
 
 ### 2. 后续录制新数据包（如管廊退化测试）

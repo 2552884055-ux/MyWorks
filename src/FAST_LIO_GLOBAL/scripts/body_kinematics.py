@@ -39,6 +39,11 @@ class BodyKinematicsNode:
             raise ValueError("imu_position and imu_rpy_deg each require three finite values")
         self.imu_from_body = euler_matrix(*angles)[:3, :3].T
         self.center_in_imu = -self.imu_from_body @ imu_position
+        self.lidar_t = np.asarray(rospy.get_param("/mapping/extrinsic_T", [-0.011, -0.02329, 0.04412]), dtype=float)
+        self.lidar_r = np.asarray(rospy.get_param("/mapping/extrinsic_R", [1, 0, 0, 0, 1, 0, 0, 0, 1]), dtype=float).reshape(3, 3)
+        self.radar_t = np.asarray(rospy.get_param("/radar/extrinsic_T", [0.0, 0.0, 0.0]), dtype=float)
+        self.radar_r = np.asarray(rospy.get_param("/radar/extrinsic_R", [1, 0, 0, 0, 1, 0, 0, 0, 1]), dtype=float).reshape(3, 3)
+        self.radar_frame = rospy.get_param("/radar/frame_id", "mmwave_radar")
         self.previous_stamp = None
         self.alignment = None
         self.imu_samples = deque(maxlen=600)
@@ -83,8 +88,12 @@ class BodyKinematicsNode:
             return
         left /= np.linalg.norm(left)
         rotation = np.stack((np.cross(left, up), left, up))
-        self.static_tf.sendTransform(frame_transform("camera_init", "planning_map", stamp, center,
-                                                     orientation(rotation.T)))
+        static_transforms = [
+            frame_transform("camera_init", "planning_map", stamp, center, orientation(rotation.T)),
+            frame_transform("mid360_imu", "mid360_lidar", stamp, self.lidar_t, orientation(self.lidar_r)),
+            frame_transform("mid360_imu", "mmwave_radar", stamp, self.radar_t, orientation(self.radar_r)),
+        ]
+        self.static_tf.sendTransform(static_transforms)
         self.alignment = rotation, center, stamp
 
     def convert_cloud(self, msg):
@@ -116,7 +125,7 @@ class BodyKinematicsNode:
 
     def convert(self, msg):
         stamp = msg.header.stamp
-        if stamp.is_zero() or (msg.header.frame_id, msg.child_frame_id) != ("camera_init", "body"):
+        if stamp.is_zero() or msg.header.frame_id != "camera_init" or msg.child_frame_id not in ("mid360_imu", "body"):
             return
         pose = msg.pose.pose
         q = pose.orientation
@@ -170,13 +179,13 @@ class BodyKinematicsNode:
         odom = Odometry()
         odom.header.stamp = stamp
         odom.header.frame_id = "planning_map"
-        odom.child_frame_id = "vehicle_center"
+        odom.child_frame_id = "base_link"
         odom.pose.pose.position = Point(*(rotation @ (center - origin)))
         odom.pose.pose.orientation = orientation(rotation @ world_from_body)
         odom.twist.twist.linear = output.body_linear_velocity
         odom.twist.twist.angular = Vector3(*(world_from_body.T @ omega_world))
         self.odom_pub.publish(odom)
-        self.vehicle_tf.sendTransform(frame_transform("planning_map", "vehicle_center", stamp,
+        self.vehicle_tf.sendTransform(frame_transform("planning_map", "base_link", stamp,
                                                      rotation @ (center - origin), odom.pose.pose.orientation))
 
 

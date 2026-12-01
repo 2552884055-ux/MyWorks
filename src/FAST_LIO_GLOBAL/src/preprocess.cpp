@@ -770,7 +770,7 @@ void Preprocess::pub_func(PointCloudXYZI &pl, const ros::Time &ct)
   pl.height = 1; pl.width = pl.size();
   sensor_msgs::PointCloud2 output;
   pcl::toROSMsg(pl, output);
-  output.header.frame_id = "livox";
+  output.header.frame_id = "mid360_lidar";
   output.header.stamp = ct;
 }
 

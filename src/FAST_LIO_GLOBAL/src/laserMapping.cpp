@@ -99,7 +99,7 @@ bool   scan_pub_en = false, dense_pub_en = false, scan_body_pub_en = false;
 
 bool radar_en = false;
 string radar_topic = "/reve/velocity";
-string radar_frame = "radar_reve";
+string radar_frame = "mmwave_radar";
 double radar_chi2_thr = 16.0;
 double radar_time_tol = 0.05;
 double radar_time_offset = 0.0;  // Added to the reported REVE timestamp.
@@ -611,7 +611,7 @@ void publish_frame_body(const ros::Publisher & pubLaserCloudFull_body)
     sensor_msgs::PointCloud2 laserCloudmsg;
     pcl::toROSMsg(*laserCloudIMUBody, laserCloudmsg);
     laserCloudmsg.header.stamp = ros::Time().fromSec(lidar_end_time);
-    laserCloudmsg.header.frame_id = "body";
+    laserCloudmsg.header.frame_id = "mid360_imu";
     pubLaserCloudFull_body.publish(laserCloudmsg);
     publish_count -= PUBFRAME_PERIOD;
 }
@@ -661,7 +661,7 @@ void set_posestamp(T & out)
 void publish_odometry(const ros::Publisher & pubOdomAftMapped)
 {
     odomAftMapped.header.frame_id = "camera_init";
-    odomAftMapped.child_frame_id = "body";
+    odomAftMapped.child_frame_id = "mid360_imu";
     odomAftMapped.header.stamp = ros::Time().fromSec(lidar_end_time);// ros::Time().fromSec(lidar_end_time);
     set_posestamp(odomAftMapped.pose);
 #if 1   // ====== [雷达速度融合-已启用] ======
@@ -695,7 +695,7 @@ void publish_odometry(const ros::Publisher & pubOdomAftMapped)
     q.setY(odomAftMapped.pose.pose.orientation.y);
     q.setZ(odomAftMapped.pose.pose.orientation.z);
     transform.setRotation( q );
-    br.sendTransform( tf::StampedTransform( transform, odomAftMapped.header.stamp, "camera_init", "body" ) );
+    br.sendTransform( tf::StampedTransform( transform, odomAftMapped.header.stamp, "camera_init", "mid360_imu" ) );
 }
 
 //每隔10秒发布一次位姿
@@ -932,7 +932,7 @@ int main(int argc, char** argv)
     nh.param<vector<double>>("mapping/extrinsic_R", extrinR, vector<double>());
     nh.param<bool>("radar/radar_en", radar_en, false);
     nh.param<string>("radar/radar_topic", radar_topic, "/reve/velocity");
-    nh.param<string>("radar/frame_id", radar_frame, "radar_reve");
+    nh.param<string>("radar/frame_id", radar_frame, "mmwave_radar");
     nh.param<double>("radar/chi2_thr", radar_chi2_thr, 16.0);
     nh.param<double>("radar/time_tol", radar_time_tol, 0.05);
     nh.param<double>("radar/time_offset", radar_time_offset, 0.0);

@@ -43,7 +43,7 @@ pcd_save:
 radar:
     radar_en: false
     radar_topic: "/reve/velocity"
-    frame_id: "radar_reve"
+    frame_id: "mmwave_radar"
     covariance_scale: 1.0
     chi2_thr: 16.0
     time_tol: 0.18             # 最大观测年龄，单位秒（需大于 |time_offset| + 抖动余量）

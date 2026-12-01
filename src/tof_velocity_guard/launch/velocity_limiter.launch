@@ -2,7 +2,7 @@
   <arg name="input_topic" default="/position_cmd" />
   <arg name="input_type" default="position_command" />
   <arg name="output_topic" default="/tof/limited_velocity" />
-  <arg name="body_frame" default="body" />
+  <arg name="body_frame" default="base_link" />
   <arg name="stop_distance" default="0.35" />
   <arg name="slow_distance" default="0.9" />
   <arg name="max_horizontal_speed" default="0.3" />

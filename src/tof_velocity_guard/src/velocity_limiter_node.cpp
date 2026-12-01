@@ -39,7 +39,7 @@ void limitHorizontal(geometry_msgs::Vector3& vector, double limit) {
 class VelocityLimiter {
  public:
   VelocityLimiter(ros::NodeHandle& nh, ros::NodeHandle& params)
-      : body_frame_(params.param<std::string>("body_frame", "body")),
+      : body_frame_(params.param<std::string>("body_frame", "base_link")),
         stop_distance_(params.param("stop_distance", 0.35)),
         slow_distance_(params.param("slow_distance", 0.9)),
         max_horizontal_(params.param("max_horizontal_speed", 0.3)),
