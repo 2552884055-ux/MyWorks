@@ -1,0 +1,72 @@
+<!-- 离线回放 FAST-LIO + REVE + EGO-Planner + RViz 联调可视化：
+     source devel/setup.bash && roslaunch test/integration/mid360_reve/replay_ego_rviz.launch
+     在 RViz 顶部点击 "2D Nav Goal" 即可在已建室内栅格地图中实时触发 EGO-Planner 避障轨迹规划。
+     可选参数：
+       bag_path:=/abs/path/to/your.bag
+       radar_en:=true|false
+       radar_frame:=radar_reve|mmwave_radar
+       goal_height:=0.0        (手持包 planning_map 原点 Z=0 在腰胸高度，设 0.0 刚好在室内中层)
+       ground_height:=-1.5     (覆盖地面 -1.5 m 到天花板 +2.5 m)
+       rate:=1.0
+-->
+<launch>
+  <arg name="bag_path" default="$(find fast_lio_global)/rosbags/mid360_reve_25deg_indoor_calib_air_20261130_200534.bag"/>
+  <arg name="radar_en" default="true"/>
+  <arg name="radar_frame" default="radar_reve"/>
+  <arg name="rate" default="1.0"/>
+  <arg name="delay" default="3.0"/>
+  <arg name="rviz" default="true"/>
+  <arg name="goal_height" default="0.0"/>
+  <!-- 略高于地面(-1.15m)且截断天花板(+1.65m)，俯视可清晰看到白底网格与按高度分色的3D障碍物块 -->
+  <arg name="ground_height" default="-1.05"/>
+  <arg name="vis_truncate_height" default="1.30"/>
+
+  <param name="/use_sim_time" value="true"/>
+
+  <!-- 1. FAST-LIO + REVE 雷达融合 + 机体坐标系转换 (planning_map -> base_link) -->
+  <rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml"/>
+  <param name="feature_extract_enable" type="bool" value="false"/>
+  <param name="point_filter_num" type="int" value="3"/>
+  <param name="max_iteration" type="int" value="3"/>
+  <param name="filter_size_surf" type="double" value="0.5"/>
+  <param name="filter_size_map" type="double" value="0.5"/>
+  <param name="cube_side_length" type="double" value="1000"/>
+  <param name="runtime_pos_log_enable" type="bool" value="false"/>
+  <param name="pcd_save/pcd_save_en" type="bool" value="false"/>
+  <param name="publish/path_en" type="bool" value="true"/>
+  <param name="publish/scan_publish_en" type="bool" value="true"/>
+  <param name="publish/dense_publish_en" type="bool" value="true"/>
+  <param name="radar/radar_en" type="bool" value="$(arg radar_en)"/>
+  <param name="radar/frame_id" type="string" value="$(arg radar_frame)"/>
+
+  <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen" required="true"/>
+  <node pkg="fast_lio_global" type="body_kinematics.py" name="body_kinematics" output="screen"/>
+
+  <!-- 2. EGO-Planner 接入 /body_odometry 与 /planning/cloud_registered (planning_map) -->
+  <include file="$(find ego_planner)/launch/run_with_fastlio.launch">
+    <arg name="odom_topic" value="/body_odometry"/>
+    <arg name="cloud_topic" value="/planning/cloud_registered"/>
+    <arg name="frame_id" value="planning_map"/>
+    <arg name="goal_height" value="$(arg goal_height)"/>
+    <arg name="ground_height" value="$(arg ground_height)"/>
+    <arg name="map_size_x" value="40.0"/>
+    <arg name="map_size_y" value="40.0"/>
+    <arg name="map_size_z" value="4.0"/>
+    <arg name="max_vel" value="1.0"/>
+    <arg name="max_acc" value="1.5"/>
+  </include>
+  <!-- 截断天花板高度仅用于 RViz 俯视透视展示，不影响底层避障 -->
+  <param name="/ego_planner_node/grid_map/visualization_truncate_height" type="double" value="$(arg vis_truncate_height)"/>
+
+  <!-- 3. RViz 联调可视化（屏蔽 EOL 弹窗，带 2D Nav Goal 工具） -->
+  <group if="$(arg rviz)">
+    <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz"
+          args="-d $(dirname)/replay_ego.rviz">
+      <env name="DISABLE_ROS1_EOL_WARNINGS" value="1"/>
+    </node>
+  </group>
+
+  <!-- 4. 离线数据包回放（仅播传感器原始话题） -->
+  <node pkg="rosbag" type="play" name="rosbag_play" output="screen"
+        args="--clock -d $(arg delay) -r $(arg rate) $(arg bag_path) --topics /livox/lidar /livox/imu /reve/velocity"/>
+</launch>
