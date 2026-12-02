@@ -23,6 +23,14 @@ int main(int argc, char *argv[])
     LinearControl controller(param, nh);
     PX4CtrlFSM fsm(param, controller);
 
+    nh.param("odom_twist_in_body_frame", fsm.odom_data.twist_in_body_frame, false);
+    bool precision_land_enabled;
+    nh.param("precision_land_enabled", precision_land_enabled, false);
+    ros::Subscriber precision_land_sub;
+    if (precision_land_enabled)
+        precision_land_sub = nh.subscribe("/navigation/landing_ready", 1,
+                                          &PX4CtrlFSM::precision_land_callback, &fsm);
+
     ros::Subscriber state_sub =
         nh.subscribe<mavros_msgs::State>("/mavros/state",
                                          10,

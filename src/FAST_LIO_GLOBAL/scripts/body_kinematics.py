@@ -89,7 +89,7 @@ class BodyKinematicsNode:
         left /= np.linalg.norm(left)
         rotation = np.stack((np.cross(left, up), left, up))
         static_transforms = [
-            frame_transform("camera_init", "planning_map", stamp, center, orientation(rotation.T)),
+            frame_transform("planning_map", "camera_init", stamp, -rotation @ center, orientation(rotation)),
             frame_transform("mid360_imu", "mid360_lidar", stamp, self.lidar_t, orientation(self.lidar_r)),
             frame_transform("mid360_imu", "mmwave_radar", stamp, self.radar_t, orientation(self.radar_r)),
         ]

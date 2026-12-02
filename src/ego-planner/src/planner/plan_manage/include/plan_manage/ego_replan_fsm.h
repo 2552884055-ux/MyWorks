@@ -77,7 +77,10 @@ namespace ego_planner
     /* ROS utils */
     ros::NodeHandle node_;
     ros::Timer exec_timer_, safety_timer_;
-    ros::Subscriber waypoint_sub_, odom_sub_;
+    ros::Subscriber waypoint_sub_, local_goal_sub_, odom_sub_;
+    std::string local_frame_;
+    void localGoal(const geometry_msgs::PoseStampedConstPtr &msg);
+    void planGoal(const Eigen::Vector3d &goal);
     ros::Publisher replan_pub_, new_pub_, bspline_pub_, data_disp_pub_;
 
     /* helper functions */

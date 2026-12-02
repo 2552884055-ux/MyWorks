@@ -64,6 +64,7 @@ public:
 
 	PX4CtrlFSM(Parameter_t &, LinearControl &);
 	void process();
+	void precision_land_callback(const geometry_msgs::PoseStampedConstPtr &target);
 	bool rc_is_received(const ros::Time &now_time);
 	bool cmd_is_received(const ros::Time &now_time);
 	bool odom_is_received(const ros::Time &now_time);
@@ -76,6 +77,8 @@ public:
 private:
 	State_t state; // Should only be changed in PX4CtrlFSM::process() function!
 	AutoTakeoffLand_t takeoff_land;
+	geometry_msgs::PoseStamped precision_land_target;
+	bool start_precision_land(const ros::Time &now);
 
 	// ---- control related ----
 	Desired_State_t get_hover_des();

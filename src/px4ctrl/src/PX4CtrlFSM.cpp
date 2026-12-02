@@ -35,6 +35,37 @@ PX4CtrlFSM::PX4CtrlFSM(Parameter_t &param_, LinearControl &controller_) : param(
 
 */
 
+void PX4CtrlFSM::precision_land_callback(const geometry_msgs::PoseStampedConstPtr &target)
+{
+    precision_land_target = *target;
+}
+
+bool PX4CtrlFSM::start_precision_land(const ros::Time &now)
+{
+    const auto &header = precision_land_target.header;
+    if (header.stamp.isZero() || header.frame_id != "planning_map" ||
+        odom_data.msg.header.frame_id != header.frame_id)
+        return false;
+    const double age = (now - header.stamp).toSec();
+    const auto &p = precision_land_target.pose.position;
+    const Eigen::Vector3d target(p.x, p.y, p.z);
+    const double height = odom_data.p.z() - target.z();
+    if (age < 0 || age > 0.35 || !target.allFinite() || !odom_data.p.allFinite() ||
+        !odom_data.v.allFinite() || !rc_is_received(now) || !rc_data.is_command_mode ||
+        !imu_is_received(now) || !state_data.current_state.armed ||
+        state_data.current_state.mode != "OFFBOARD" || get_landed() ||
+        param.takeoff_land.speed <= 0 || height < 0.2 || height > 1.5 ||
+        (odom_data.p - target).head<2>().norm() > 0.15 || odom_data.v.norm() > 0.15)
+        return false;
+
+    set_start_pose_for_takeoff_land(odom_data);
+    takeoff_land.start_pose.head<2>() = target.head<2>();
+    precision_land_target.header.stamp = ros::Time(0);
+    state = AUTO_LAND;
+    ROS_INFO("[px4ctrl] Beginning precision landing in planning_map");
+    return true;
+}
+
 void PX4CtrlFSM::process()
 {
 
@@ -164,6 +195,10 @@ void PX4CtrlFSM::process()
 
 			ROS_WARN("[px4ctrl] AUTO_HOVER(L2) --> MANUAL_CTRL(L1)");
 		}
+		else if (start_precision_land(now_time))
+		{
+			des = get_takeoff_land_des(-param.takeoff_land.speed);
+		}
 		else if (rc_data.is_command_mode && cmd_is_received(now_time))
 		{
 			if (state_data.current_state.mode == "OFFBOARD")
@@ -208,6 +243,10 @@ void PX4CtrlFSM::process()
 			toggle_offboard_mode(false);
 
 			ROS_WARN("[px4ctrl] From CMD_CTRL(L3) to MANUAL_CTRL(L1)!");
+		}
+		else if (start_precision_land(now_time))
+		{
+			des = get_takeoff_land_des(-param.takeoff_land.speed);
 		}
 		else if (!rc_data.is_command_mode || !cmd_is_received(now_time))
 		{

@@ -5,7 +5,8 @@
   <arg name="port" default="/dev/ttyUSB0" />
   <arg name="baud" default="115200" />
   <arg name="goal_height" default="1.0" />
-  <arg name="odom_topic" default="/Odometry" />
+  <arg name="precision_land_enabled" default="false" />
+  <arg name="odom_topic" default="$(eval '/body_odometry' if arg('precision_land_enabled') else '/Odometry')" />
   <arg name="max_horizontal_speed" default="0.3" />
   <arg name="max_horizontal_acceleration" default="0.6" />
   <arg name="stop_distance" default="0.35" />
@@ -29,6 +30,8 @@
   </include>
 
   <node pkg="px4ctrl" type="px4ctrl_node" name="px4ctrl" output="screen">
+    <param name="odom_twist_in_body_frame" value="$(eval arg('odom_topic') == '/body_odometry')" />
+    <param name="precision_land_enabled" value="$(arg precision_land_enabled)" />
     <remap from="~odom" to="$(arg odom_topic)" />
     <remap from="~cmd" to="/position_cmd" />
     <rosparam command="load" file="$(arg ctrl_config)" />

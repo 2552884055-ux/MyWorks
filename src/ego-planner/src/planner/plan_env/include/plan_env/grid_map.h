@@ -53,6 +53,7 @@ struct MappingParameters {
   double resolution_, resolution_inv_;
   double obstacles_inflation_;
   string frame_id_;
+  bool rolling_cloud_;
   int pose_type_;
 
   /* camera parameters */
@@ -116,8 +117,8 @@ struct MappingData {
   // flag buffers for speeding up raycasting
 
   vector<short> count_hit_, count_hit_and_miss_;
-  vector<char> flag_traverse_, flag_rayend_;
-  char raycast_num_;
+  vector<uint8_t> flag_traverse_, flag_rayend_;
+  uint8_t raycast_num_;
   queue<Eigen::Vector3i> cache_voxel_;
 
   // range of updating grid

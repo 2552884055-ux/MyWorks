@@ -1,6 +1,7 @@
 #include <Eigen/Eigen>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <plan_env/raycast.h>
 
 int signum(int x) {
@@ -252,16 +253,14 @@ bool RayCaster::setInput(const Eigen::Vector3d& start,
   stepY_ = (int)signum((int)dy_);
   stepZ_ = (int)signum((int)dz_);
 
-  // See description above. The initial values depend on the fractional
-  // part of the origin.
-  tMaxX_ = intbound(start_.x(), dx_);
-  tMaxY_ = intbound(start_.y(), dy_);
-  tMaxZ_ = intbound(start_.z(), dz_);
-
-  // The change in t when taking a step (always positive).
-  tDeltaX_ = ((double)stepX_) / dx_;
-  tDeltaY_ = ((double)stepY_) / dy_;
-  tDeltaZ_ = ((double)stepZ_) / dz_;
+  // Transform fractional crossing times using the actual ray direction.
+  const double infinity = std::numeric_limits<double>::infinity();
+  tMaxX_ = stepX_ ? intbound(start_.x(), direction_.x()) : infinity;
+  tMaxY_ = stepY_ ? intbound(start_.y(), direction_.y()) : infinity;
+  tMaxZ_ = stepZ_ ? intbound(start_.z(), direction_.z()) : infinity;
+  tDeltaX_ = stepX_ ? std::abs(1.0 / direction_.x()) : infinity;
+  tDeltaY_ = stepY_ ? std::abs(1.0 / direction_.y()) : infinity;
+  tDeltaZ_ = stepZ_ ? std::abs(1.0 / direction_.z()) : infinity;
 
   dist_ = 0;
 
@@ -297,6 +296,10 @@ bool RayCaster::step(Eigen::Vector3d& ray_pt) {
   // X axis, and similarly for Y and Z. Therefore, choosing the least tMax
   // chooses the closest cube boundary. Only the first case of the four
   // has been commented in detail.
+  const double infinity = std::numeric_limits<double>::infinity();
+  if (x_ == endX_) tMaxX_ = infinity;
+  if (y_ == endY_) tMaxY_ = infinity;
+  if (z_ == endZ_) tMaxZ_ = infinity;
   if (tMaxX_ < tMaxY_) {
     if (tMaxX_ < tMaxZ_) {
       // Update which cube we are now in.

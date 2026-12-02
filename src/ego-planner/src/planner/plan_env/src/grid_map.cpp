@@ -49,6 +49,7 @@ void GridMap::initMap(ros::NodeHandle &nh)
   node_.param("grid_map/local_map_margin", mp_.local_map_margin_, 1);
   node_.param("grid_map/ground_height", mp_.ground_height_, 1.0);
 
+  node_.param("grid_map/rolling_cloud", mp_.rolling_cloud_, false);
   mp_.resolution_inv_ = 1 / mp_.resolution_;
   mp_.map_origin_ = Eigen::Vector3d(-x_size / 2.0, -y_size / 2.0, mp_.ground_height_);
   mp_.map_size_ = Eigen::Vector3d(x_size, y_size, z_size);
@@ -81,8 +82,8 @@ void GridMap::initMap(ros::NodeHandle &nh)
 
   md_.count_hit_and_miss_ = vector<short>(buffer_size, 0);
   md_.count_hit_ = vector<short>(buffer_size, 0);
-  md_.flag_rayend_ = vector<char>(buffer_size, -1);
-  md_.flag_traverse_ = vector<char>(buffer_size, -1);
+  md_.flag_rayend_ = vector<uint8_t>(buffer_size, 0);
+  md_.flag_traverse_ = vector<uint8_t>(buffer_size, 0);
 
   md_.raycast_num_ = 0;
 
@@ -183,7 +184,7 @@ void GridMap::resetBuffer(Eigen::Vector3d min_pos, Eigen::Vector3d max_pos)
 
 int GridMap::setCacheOccupancy(Eigen::Vector3d pos, int occ)
 {
-  if (occ != 1 && occ != 0)
+  if (!isInMap(pos) || (occ != 1 && occ != 0))
     return INVALID_IDX;
 
   Eigen::Vector3i id;
@@ -337,7 +338,11 @@ void GridMap::raycastProcess()
 
   ros::Time t1, t2;
 
-  md_.raycast_num_ += 1;
+  if (++md_.raycast_num_ == 0) {
+    std::fill(md_.flag_rayend_.begin(), md_.flag_rayend_.end(), 0);
+    std::fill(md_.flag_traverse_.begin(), md_.flag_traverse_.end(), 0);
+    ++md_.raycast_num_;
+  }
 
   int vox_idx;
   double length;
@@ -409,11 +414,14 @@ void GridMap::raycastProcess()
       }
     }
 
-    raycaster.setInput(pt_w / mp_.resolution_, md_.camera_pos_ / mp_.resolution_);
+    if (!raycaster.setInput((pt_w - mp_.map_origin_) / mp_.resolution_,
+                            (md_.camera_pos_ - mp_.map_origin_) / mp_.resolution_))
+      continue;
+    raycaster.step(ray_pt);  // The endpoint has already been counted.
 
     while (raycaster.step(ray_pt))
     {
-      Eigen::Vector3d tmp = (ray_pt + half) * mp_.resolution_;
+      Eigen::Vector3d tmp = (ray_pt + half) * mp_.resolution_ + mp_.map_origin_;
       length = (tmp - md_.camera_pos_).norm();
 
       // if (length < mp_.min_ray_length_) break;
@@ -626,8 +634,7 @@ void GridMap::clearAndInflateLocalMap()
           {
             inf_pt = inf_pts[k];
             int idx_inf = toAddress(inf_pt);
-            if (idx_inf < 0 ||
-                idx_inf >= mp_.map_voxel_num_(0) * mp_.map_voxel_num_(1) * mp_.map_voxel_num_(2))
+            if (!isInMap(inf_pt))
             {
               continue;
             }
@@ -640,6 +647,7 @@ void GridMap::clearAndInflateLocalMap()
   if (mp_.virtual_ceil_height_ > -0.5)
   {
     int ceil_id = floor((mp_.virtual_ceil_height_ - mp_.map_origin_(2)) * mp_.resolution_inv_);
+    if (ceil_id < 0 || ceil_id >= mp_.map_voxel_num_.z()) return;
     for (int x = md_.local_bound_min_(0); x <= md_.local_bound_max_(0); ++x)
       for (int y = md_.local_bound_min_(1); y <= md_.local_bound_max_(1); ++y)
       {
@@ -751,6 +759,46 @@ void GridMap::cloudCallback(const sensor_msgs::PointCloud2ConstPtr &img)
 
   if (isnan(md_.camera_pos_(0)) || isnan(md_.camera_pos_(1)) || isnan(md_.camera_pos_(2)))
     return;
+
+  if (mp_.rolling_cloud_) {
+    if (img->header.frame_id != mp_.frame_id_ || !md_.camera_pos_.allFinite()) return;
+    // Shift by whole voxels so occupancy in the overlapping volume retains its coordinates.
+    const Eigen::Vector3d offset = md_.camera_pos_ - (mp_.map_origin_ + 0.5 * mp_.map_size_);
+    Eigen::Vector3i shift = Eigen::Vector3i::Zero();
+    for (int d = 0; d < 3; ++d)
+      if (std::abs(offset[d]) > 0.30 * mp_.map_size_[d])
+        shift[d] = std::round(offset[d] * mp_.resolution_inv_);
+    if (!shift.isZero()) {
+      const auto size = mp_.map_voxel_num_;
+      std::vector<double> next(md_.occupancy_buffer_.size(), mp_.clamp_min_log_ - mp_.unknown_flag_);
+      const Eigen::Vector3i lo = (-shift).cwiseMax(0), hi = (size - shift).cwiseMin(size);
+      if ((hi.array() > lo.array()).all())
+        for (int x = lo.x(); x < hi.x(); ++x)
+          for (int y = lo.y(); y < hi.y(); ++y) {
+            Eigen::Vector3i dest(x, y, lo.z());
+            std::copy_n(md_.occupancy_buffer_.begin() + toAddress(dest + shift), hi.z()-lo.z(),
+                        next.begin() + toAddress(dest));
+          }
+      md_.occupancy_buffer_.swap(next);
+      mp_.map_origin_ += shift.cast<double>() * mp_.resolution_;
+      mp_.map_min_boundary_ = mp_.map_origin_;
+      mp_.map_max_boundary_ = mp_.map_origin_ + mp_.map_size_;
+
+    }
+    md_.proj_points_.clear();
+    for (const auto &pt : latest_cloud) {
+      Eigen::Vector3d p(pt.x, pt.y, pt.z);
+      if (p.allFinite() && (p-md_.camera_pos_).squaredNorm() > 0.01)
+        md_.proj_points_.push_back(p);
+    }
+    md_.proj_points_cnt = md_.proj_points_.size();
+    raycastProcess();
+    if (md_.proj_points_cnt) {
+      std::fill(md_.occupancy_buffer_inflate_.begin(), md_.occupancy_buffer_inflate_.end(), 0);
+      clearAndInflateLocalMap();
+    }
+    return;
+  }
 
   this->resetBuffer(md_.camera_pos_ - mp_.local_update_range_,
                     md_.camera_pos_ + mp_.local_update_range_);

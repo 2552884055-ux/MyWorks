@@ -46,7 +46,11 @@ namespace ego_planner
     data_disp_pub_ = nh.advertise<ego_planner::DataDisp>("/planning/data_display", 100);
 
     if (target_type_ == TARGET_TYPE::MANUAL_TARGET)
+    {
+      nh.param("grid_map/frame_id", local_frame_, std::string("world"));
+      local_goal_sub_ = nh.subscribe("/planning/local_goal", 1, &EGOReplanFSM::localGoal, this);
       waypoint_sub_ = nh.subscribe("/waypoint_generator/waypoints", 1, &EGOReplanFSM::waypointCallback, this);
+    }
     else if (target_type_ == TARGET_TYPE::PRESET_TARGET)
     {
       ros::Duration(1.0).sleep();
@@ -115,12 +119,26 @@ namespace ego_planner
     if (!have_odom_ || msg->poses.empty() || msg->poses.front().pose.position.z < -0.1)
       return;
 
+    const auto &p = msg->poses.front().pose.position;
+    planGoal(Eigen::Vector3d(p.x, p.y, manual_goal_height_));
+  }
+
+  void EGOReplanFSM::localGoal(const geometry_msgs::PoseStampedConstPtr &msg)
+  {
+    if (!have_odom_ || msg->header.frame_id != local_frame_) return;
+    const auto &p = msg->pose.position;
+    planGoal(Eigen::Vector3d(p.x, p.y, p.z));
+  }
+
+  void EGOReplanFSM::planGoal(const Eigen::Vector3d &goal)
+  {
+    if (!goal.allFinite()) return;
     cout << "Triggered!" << endl;
     trigger_ = true;
     init_pt_ = odom_pos_;
 
     bool success = false;
-    end_pt_ << msg->poses.front().pose.position.x, msg->poses.front().pose.position.y, manual_goal_height_;
+    end_pt_ = goal;
     success = planner_manager_->planGlobalTraj(odom_pos_, odom_vel_, Eigen::Vector3d::Zero(), end_pt_, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
 
     visualization_->displayGoalPoint(end_pt_, Eigen::Vector4d(0, 0.5, 0.5, 1), 0.3, 0);

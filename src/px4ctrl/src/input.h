@@ -62,6 +62,7 @@ public:
   ros::Time rcv_stamp;
   bool recv_new_msg;
 
+  bool twist_in_body_frame{false};
   Odom_Data_t();
   void feed(nav_msgs::OdometryConstPtr pMsg);
 };

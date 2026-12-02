@@ -34,6 +34,11 @@
     <arg name="manual_goal_height" value="$(arg goal_height)"/>
   </include>
 
+  <param name="/ego_planner_node/grid_map/rolling_cloud" value="true"/>
+  <param name="/ego_planner_node/grid_map/max_ray_length" value="7.0"/>
+  <param name="/ego_planner_node/grid_map/local_update_range_x" value="8.0"/>
+  <param name="/ego_planner_node/grid_map/local_update_range_y" value="8.0"/>
+
   <node pkg="ego_planner" name="traj_server" type="traj_server" output="screen">
     <remap from="/position_cmd" to="$(arg position_cmd_topic)"/>
     <param name="traj_server/time_forward" value="1.0" type="double"/>

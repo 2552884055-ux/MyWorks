@@ -4,6 +4,7 @@ Panels:
     Name: Displays
     Property Tree Widget:
       Expanded:
+        - /Global Options1
         - /TF1
         - /Current Scan1
         - /Body Odometry1
@@ -49,6 +50,8 @@ Visualization Manager:
           Value: true
         camera_init:
           Value: true
+        map:
+          Value: true
         mid360_imu:
           Value: true
         mid360_lidar:
@@ -64,15 +67,16 @@ Visualization Manager:
       Show Axes: true
       Show Names: true
       Tree:
-        camera_init:
-          mid360_imu:
-            mid360_lidar:
-              {}
-            mmwave_radar:
-              {}
+        map:
           planning_map:
             base_link:
               {}
+            camera_init:
+              mid360_imu:
+                mid360_lidar:
+                  {}
+                mmwave_radar:
+                  {}
       Update Interval: 0
       Value: true
     - Alpha: 0.8500000238418579
@@ -155,6 +159,30 @@ Visualization Manager:
       Topic: /path
       Unreliable: false
       Value: true
+    - Alpha: 1
+      Buffer Length: 1
+      Class: rviz/Path
+      Color: 255; 60; 40
+      Enabled: false
+      Head Diameter: 0.10000000149011612
+      Head Length: 0.10000000149011612
+      Length: 0.10000000149011612
+      Line Style: Billboards
+      Line Width: 0.07000000029802322
+      Name: Loop Closed Path
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Pose Color: 255; 85; 255
+      Pose Style: None
+      Queue Size: 10
+      Radius: 0.029999999329447746
+      Shaft Diameter: 0.05000000074505806
+      Shaft Length: 0.10000000149011612
+      Topic: /loop_backend/path
+      Unreliable: false
+      Value: false
     - Angle Tolerance: 0.10000000149011612
       Class: rviz/Odometry
       Covariance:
@@ -208,7 +236,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/Orbit
-      Distance: 11.668285369873047
+      Distance: 6.549546241760254
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -216,17 +244,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 0.6362026929855347
-        Y: 0.6200920343399048
-        Z: -0.8077003359794617
+        X: 2.137493133544922
+        Y: 1.500304937362671
+        Z: 0.944523811340332
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.35999980568885803
+      Pitch: 0.09479660540819168
       Target Frame: <Fixed Frame>
-      Yaw: 0.7418144345283508
+      Yaw: 4.479997158050537
     Saved: ~
 Window Geometry:
   Displays:

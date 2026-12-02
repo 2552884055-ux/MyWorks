@@ -5,6 +5,7 @@
        bag_path:=/abs/path/to/your.bag
        radar_en:=true|false
        radar_joint_update_en:=true|false
+       loop_backend:=true|false
        radar_frame:=radar_reve|mmwave_radar
        goal_height:=0.0        (手持包 planning_map 原点 Z=0 在腰胸高度，设 0.0 刚好在室内中层)
        ground_height:=-1.5     (覆盖地面 -1.5 m 到天花板 +2.5 m)
@@ -18,6 +19,7 @@
   <arg name="rate" default="1.0"/>
   <arg name="delay" default="3.0"/>
   <arg name="rviz" default="true"/>
+  <arg name="loop_backend" default="true"/>
   <arg name="goal_height" default="0.0"/>
   <!-- 略高于地面(-1.15m)且截断天花板(+1.65m)，俯视可清晰看到白底网格与按高度分色的3D障碍物块 -->
   <arg name="ground_height" default="-1.05"/>
@@ -45,6 +47,10 @@
   <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen" required="true"/>
   <node pkg="fast_lio_global" type="body_kinematics.py" name="body_kinematics" output="screen"/>
 
+  <node if="$(arg loop_backend)" pkg="fast_lio_global" type="loop_backend.py" name="loop_backend" output="screen"/>
+
+  <node if="$(arg loop_backend)" pkg="fast_lio_global" type="global_goal_bridge.py" name="global_goal_bridge" output="screen"/>
+
   <!-- 2. EGO-Planner 接入 /body_odometry 与 /planning/cloud_registered (planning_map) -->
   <include file="$(find ego_planner)/launch/run_with_fastlio.launch">
     <arg name="odom_topic" value="/body_odometry"/>
@@ -55,7 +61,7 @@
     <arg name="map_size_x" value="40.0"/>
     <arg name="map_size_y" value="40.0"/>
     <arg name="map_size_z" value="4.0"/>
-    <arg name="max_vel" value="1.0"/>
+    <arg name="max_vel" value="2.0"/>
     <arg name="max_acc" value="1.5"/>
   </include>
   <!-- 截断天花板高度仅用于 RViz 俯视透视展示，不影响底层避障 -->

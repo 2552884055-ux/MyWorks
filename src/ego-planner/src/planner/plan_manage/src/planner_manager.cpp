@@ -408,7 +408,7 @@ namespace ego_planner
     Eigen::VectorXd time(pt_num - 1);
     for (int i = 0; i < pt_num - 1; ++i)
     {
-      time(i) = (pos.col(i + 1) - pos.col(i)).norm() / (pp_.max_vel_);
+      time(i) = std::max(0.1, (pos.col(i + 1) - pos.col(i)).norm() / pp_.max_vel_);
     }
 
     time(0) *= 2.0;

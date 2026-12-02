@@ -88,6 +88,8 @@ catkin_package(
 
 install(PROGRAMS
   scripts/body_kinematics.py
+  scripts/loop_backend.py
+  scripts/global_goal_bridge.py
   scripts/global_localization.py
   scripts/publish_initial_pose.py
   scripts/transform_fusion.py
