@@ -376,16 +376,18 @@ def plot_04_chi2_and_metrics(data, metrics, out_dir, txt, formats, dpi):
 
     xs = np.linspace(0.01, max(16.0, chi2_thr), 400)
     pdf_chi2_3 = (1.0 / math.sqrt(2.0 * math.pi)) * np.sqrt(xs) * np.exp(-0.5 * xs)
+    hist_max = 0.0
     if n_acc > 0:
         bins = np.linspace(0.0, chi2_thr, 22)
-        ax2.hist(acc_vals, bins=bins, density=True, **THESIS_STYLE["hist_fill"], label=txt["f4_hist"], zorder=2)
+        counts, _, _ = ax2.hist(acc_vals, bins=bins, density=True, **THESIS_STYLE["hist_fill"], label=txt["f4_hist"], zorder=2)
+        hist_max = float(np.max(counts)) if len(counts) else 0.0
         med_acc = float(np.median(acc_vals))
         ax2.axvline(med_acc, **THESIS_STYLE["median_line"], label=txt["f4_med"](med_acc), zorder=4)
     ax2.plot(xs, pdf_chi2_3, **THESIS_STYLE["reference"], label=txt["f4_pdf"], zorder=3)
     ax2.set_xlabel(txt["f4_x_b"])
     ax2.set_ylabel(txt["f4_y_b"])
     ax2.set_xlim(0.0, max(16.0, chi2_thr))
-    ax2.set_ylim(bottom=0.0, top=0.28)
+    ax2.set_ylim(bottom=0.0, top=max(0.28, hist_max * 1.28))
     format_axes(ax2)
     add_sublabel(ax2, txt["f4_sub_b"], position="bottom_center", y_offset=-0.22)
     style_legend(ax2, loc="upper right", ncol=1)

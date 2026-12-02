@@ -1,0 +1,84 @@
+{
+  "bag_info": {
+    "bag_path": "/home/orangepi/MyWorks/src/FAST_LIO_GLOBAL/rosbags/mid360_reve_indoor_20261201_165214.bag",
+    "size_mb": 290.7666530609131,
+    "duration_s": 80.7642388343811,
+    "lidar_count": 780,
+    "lidar_ooo": 0,
+    "lidar_min_pts": 19872,
+    "lidar_avg_dt": 0.09999927966371275,
+    "imu_count": 15605,
+    "imu_ooo": 0,
+    "imu_nan": 0,
+    "imu_hz": 199.9986102511967,
+    "imu_static_pitch_deg": 25.1754425159962,
+    "imu_static_roll_deg": 0.38111086523537585,
+    "reve_count": 805,
+    "reve_frames": [
+      "mmwave_radar"
+    ],
+    "reve_pd_ok": 805,
+    "reve_zero": 344,
+    "reve_active": 461,
+    "radar_pcl_count": 805,
+    "orig_odom_count": 777
+  },
+  "time_offset_s": -0.112,
+  "chi2_thr": 16.0,
+  "matched_frames": 777,
+  "odom_duration_s": 77.60058784484863,
+  "dist_b_m": 28.570048693201628,
+  "dist_f_m": 28.519460359710557,
+  "dp_axis_rmse_mm": [
+    6.274540625354865,
+    5.726271672782436,
+    5.167228863455494
+  ],
+  "dp_3d_rmse_mm": 9.942851776883067,
+  "dp_3d_max_mm": 40.2647490603423,
+  "euler_rmse_deg": [
+    0.09839879125715373,
+    0.0865977311334941,
+    0.1496337629233627
+  ],
+  "euler_max_deg": [
+    0.5092142241070071,
+    0.3785409898645268,
+    0.910774002188771
+  ],
+  "dv_3d_rmse_mmps": 20.47701472357634,
+  "smooth_b_mps2": 0.5654055566369532,
+  "smooth_f_mps2": 0.5248169974483665,
+  "rv_3d_rmse_b_mmps": 66.82114914969222,
+  "rv_3d_rmse_f_mmps": 65.92324526760108,
+  "pos_1sig_b_mm": [
+    1.1154162320614833,
+    1.111470988538433,
+    1.295343659473208
+  ],
+  "pos_1sig_f_mm": [
+    1.1220103427851504,
+    1.1100761108948982,
+    1.295278904558227
+  ],
+  "rot_1sig_b_deg": [
+    0.18002131763346454,
+    0.18055467845857676,
+    0.1582531796607114
+  ],
+  "rot_1sig_f_deg": [
+    0.17140933732035143,
+    0.17593521725837358,
+    0.1539802990612438
+  ],
+  "chi2": {
+    "total": 461,
+    "accepted": 408,
+    "rejected": 53,
+    "accept_rate_pct": 88.50325379609545,
+    "acc_med": 4.63,
+    "acc_mean": 5.611960784313726,
+    "acc_p90": 12.29,
+    "acc_max": 15.93
+  }
+}

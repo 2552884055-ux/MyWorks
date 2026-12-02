@@ -98,12 +98,17 @@ bool   lidar_pushed, flg_first_scan = true, flg_exit = false, flg_EKF_inited;
 bool   scan_pub_en = false, dense_pub_en = false, scan_body_pub_en = false;
 
 bool radar_en = false;
+bool radar_delay_comp_en = true;
+bool radar_robust_recovery_en = true;
 string radar_topic = "/reve/velocity";
 string radar_frame = "mmwave_radar";
 double radar_chi2_thr = 16.0;
 double radar_time_tol = 0.05;
 double radar_time_offset = 0.0;  // Added to the reported REVE timestamp.
 double radar_covariance_scale = 1.0;
+double radar_max_speed = 3.5;             // Reject unphysical multipath velocity spikes (m/s).
+double radar_consistency_dv = 0.45;       // Max frame-to-frame radar speed jump to count as self-consistent.
+int    radar_recovery_min_frames = 3;     // Consecutive self-consistent frames required to break chi2 deadlock.
 vector<double> radar_extrinT, radar_extrinR;
 M3D Radar_R_wrt_IMU = M3D::Identity();
 V3D Radar_T_wrt_IMU = V3D::Zero();
@@ -114,8 +119,19 @@ struct RadarVelocityObservation
     V3D velocity;
     M3D covariance;
 };
+struct RadarImuSample
+{
+    double stamp;
+    V3D acc;
+    V3D gyr;
+};
 deque<RadarVelocityObservation, Eigen::aligned_allocator<RadarVelocityObservation>> radar_buffer;
+deque<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> radar_imu_history;
 double last_radar_stamp = 0.0;
+double last_radar_fused_obs_stamp = -1.0;
+V3D last_radar_obs_vel = V3D::Zero();
+int radar_consistent_count = 0;
+int radar_consec_reject_count = 0;
 mutex mtx_radar;
 
 vector<vector<int>>  pointSearchInd_surf; 
@@ -385,12 +401,26 @@ void imu_cbk(const sensor_msgs::Imu::ConstPtr &msg_in)
     {
         ROS_WARN("imu loop back, clear buffer");
         imu_buffer.clear();
+        std::lock_guard<mutex> lock(mtx_radar);
+        radar_imu_history.clear();
     }
 
     last_timestamp_imu = timestamp;
 
     imu_buffer.push_back(msg);
     mtx_buffer.unlock();
+    {
+        RadarImuSample sample;
+        sample.stamp = timestamp;
+        sample.acc = V3D(msg->linear_acceleration.x, msg->linear_acceleration.y, msg->linear_acceleration.z);
+        sample.gyr = V3D(msg->angular_velocity.x, msg->angular_velocity.y, msg->angular_velocity.z);
+        std::lock_guard<mutex> lock(mtx_radar);
+        if (radar_imu_history.empty() || sample.stamp > radar_imu_history.back().stamp)
+        {
+            radar_imu_history.push_back(sample);
+            while (radar_imu_history.size() > 1000) radar_imu_history.pop_front();
+        }
+    }
     sig_buffer.notify_all();
 }
 
@@ -847,21 +877,130 @@ static inline M3D skew_sym(const V3D &v)
     return m;
 }
 
-// Radar velocity measurement in radar axes, including the IMU-to-radar lever arm.
-void fuse_radar_velocity(const RadarVelocityObservation &obs, const V3D &gyr)
+static bool interp_radar_imu(
+    const vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> &hist,
+    double t, V3D &acc, V3D &gyr)
+{
+    if (hist.empty()) return false;
+    if (t <= hist.front().stamp)
+    {
+        if (hist.front().stamp - t > 0.025) return false;
+        acc = hist.front().acc;
+        gyr = hist.front().gyr;
+        return true;
+    }
+    if (t >= hist.back().stamp)
+    {
+        if (t - hist.back().stamp > 0.025) return false;
+        acc = hist.back().acc;
+        gyr = hist.back().gyr;
+        return true;
+    }
+    auto it = std::lower_bound(hist.begin(), hist.end(), t,
+        [](const RadarImuSample &s, double stamp) { return s.stamp < stamp; });
+    if (it == hist.begin())
+    {
+        acc = it->acc;
+        gyr = it->gyr;
+        return true;
+    }
+    const auto &s1 = *it;
+    const auto &s0 = *(it - 1);
+    const double span = s1.stamp - s0.stamp;
+    const double alpha = (span > 1e-9) ? (t - s0.stamp) / span : 0.0;
+    acc = (1.0 - alpha) * s0.acc + alpha * s1.acc;
+    gyr = (1.0 - alpha) * s0.gyr + alpha * s1.gyr;
+    return true;
+}
+
+// Radar velocity measurement in radar axes, including lever arm and optional IMU backward
+// propagation to compensate causal REVE delay (state_time - obs.stamp).
+void fuse_radar_velocity(
+    const RadarVelocityObservation &obs,
+    double state_time,
+    const vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> &imu_hist,
+    double acc_scale)
 {
     state_ikfom s = kf.get_x();
     const auto P = kf.get_P();
-    const M3D R_IW = s.rot.toRotationMatrix().transpose();
+    const M3D R_L = s.rot.toRotationMatrix();
     const M3D R_RI = Radar_R_wrt_IMU.transpose();
-    const V3D v_I = R_IW * s.vel;
-    const V3D omega = gyr - s.bg;
-    const V3D residual = obs.velocity - R_RI * (v_I + omega.cross(Radar_T_wrt_IMU));
+    const double dt_total = state_time - obs.stamp;
+
+    V3D acc_o = V3D::Zero(), gyr_o = V3D::Zero();
+    if (!interp_radar_imu(imu_hist, obs.stamp, acc_o, gyr_o)) return;
+
+    M3D R_o = R_L;
+    M3D R_delta = M3D::Identity();
+    V3D v_I_o = R_L.transpose() * s.vel;
+    V3D u_I = v_I_o;
+
+    if (radar_delay_comp_en && dt_total > 1e-4)
+    {
+        V3D acc_L = V3D::Zero(), gyr_L = V3D::Zero();
+        if (interp_radar_imu(imu_hist, state_time, acc_L, gyr_L))
+        {
+            vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> knots;
+            knots.reserve(imu_hist.size() + 2);
+            knots.push_back(RadarImuSample{obs.stamp, acc_o, gyr_o});
+            for (const auto &smp : imu_hist)
+            {
+                if (smp.stamp > obs.stamp + 1e-6 && smp.stamp < state_time - 1e-6)
+                    knots.push_back(smp);
+            }
+            knots.push_back(RadarImuSample{state_time, acc_L, gyr_L});
+
+            M3D R_cur = R_L;
+            V3D dv_W = V3D::Zero();
+            const V3D grav(s.grav[0], s.grav[1], s.grav[2]);
+
+            for (int k = static_cast<int>(knots.size()) - 2; k >= 0; --k)
+            {
+                const double h = knots[k + 1].stamp - knots[k].stamp;
+                if (h <= 0.0) continue;
+                const V3D omega_m = 0.5 * (knots[k].gyr + knots[k + 1].gyr) - s.bg;
+                const V3D acc_m = 0.5 * (knots[k].acc + knots[k + 1].acc) * acc_scale - s.ba;
+                const M3D R_mid = R_cur * Exp(omega_m, -0.5 * h);
+                R_cur = R_cur * Exp(omega_m, -h);
+                dv_W += (R_mid * acc_m + grav) * h;
+            }
+
+            R_o = R_cur;
+            R_delta = R_o.transpose() * R_L;
+            const V3D v_W_o = s.vel - dv_W;
+            v_I_o = R_o.transpose() * v_W_o;
+            u_I = R_o.transpose() * (s.vel - grav * dt_total);
+        }
+    }
+
+    // Track radar self-consistency across consecutive observations to distinguish multipath
+    // spikes from persistent LiDAR-degeneracy drift.
+    const double obs_speed = obs.velocity.norm();
+    const bool physically_plausible = std::isfinite(obs_speed) && (obs_speed <= radar_max_speed);
+    if (physically_plausible && last_radar_fused_obs_stamp > 0.0 &&
+        (obs.stamp - last_radar_fused_obs_stamp) <= 0.35 &&
+        (obs.velocity - last_radar_obs_vel).norm() <= radar_consistency_dv)
+    {
+        radar_consistent_count++;
+    }
+    else if (physically_plausible)
+    {
+        radar_consistent_count = 1;
+    }
+    else
+    {
+        radar_consistent_count = 0;
+    }
+    last_radar_fused_obs_stamp = obs.stamp;
+    last_radar_obs_vel = obs.velocity;
+
+    const V3D omega_o = gyr_o - s.bg;
+    const V3D residual = obs.velocity - R_RI * (v_I_o + omega_o.cross(Radar_T_wrt_IMU));
     if (!residual.allFinite()) return;
 
     Eigen::Matrix<double, 3, 23> H = Eigen::Matrix<double, 3, 23>::Zero();
-    H.block<3, 3>(0, 12) = R_RI * R_IW;
-    H.block<3, 3>(0, 3) = R_RI * skew_sym(v_I);
+    H.block<3, 3>(0, 12) = R_RI * R_o.transpose();
+    H.block<3, 3>(0, 3)  = R_RI * skew_sym(u_I) * R_delta;
     H.block<3, 3>(0, 15) = R_RI * skew_sym(Radar_T_wrt_IMU);
 
     const Eigen::Matrix<double, 23, 3> PHt = P * H.transpose();
@@ -870,22 +1009,63 @@ void fuse_radar_velocity(const RadarVelocityObservation &obs, const V3D &gyr)
     const Eigen::LLT<M3D> innovation(S);
     if (innovation.info() != Eigen::Success) return;
     const double chi2 = residual.dot(innovation.solve(residual));
-    if (!std::isfinite(chi2) || chi2 > radar_chi2_thr)
+
+    M3D R_eff = obs.covariance;
+    bool recovered = false;
+    if (!physically_plausible || !std::isfinite(chi2))
     {
-        ROS_DEBUG("REVE velocity rejected: chi2=%.2f", chi2);
+        radar_consec_reject_count++;
+        ROS_DEBUG("REVE velocity rejected: chi2=%.2f (dt=%.3fs, speed=%.2f)", chi2, dt_total, obs_speed);
         return;
     }
+    if (chi2 > radar_chi2_thr)
+    {
+        radar_consec_reject_count++;
+        // Anti-deadlock Huber recovery: if LiDAR has drifted during tunnel degeneracy while
+        // radar stays physically plausible and mutually self-consistent for several consecutive
+        // frames, apply Huber-inflated covariance instead of permanently locking out radar.
+        if (radar_robust_recovery_en &&
+            radar_consec_reject_count >= radar_recovery_min_frames &&
+            radar_consistent_count >= radar_recovery_min_frames)
+        {
+            const double huber_scale = std::min(10.0, std::sqrt(chi2 / radar_chi2_thr));
+            R_eff = huber_scale * obs.covariance;
+            recovered = true;
+        }
+        else
+        {
+            ROS_DEBUG("REVE velocity rejected: chi2=%.2f (dt=%.3fs)", chi2, dt_total);
+            return;
+        }
+    }
+    else
+    {
+        radar_consec_reject_count = 0;
+    }
 
-    const Eigen::Matrix<double, 23, 3> K = innovation.solve(PHt.transpose()).transpose();
+    const M3D S_eff = H * PHt + R_eff;
+    const Eigen::LLT<M3D> innovation_eff(S_eff);
+    if (innovation_eff.info() != Eigen::Success) return;
+
+    // Schmidt-Kalman isolation: let radar velocity update pos (0..2), rot (3..5), vel (12..14),
+    // while preventing LiDAR-vs-radar conflict during tunnel degeneracy from corrupting
+    // LiDAR extrinsics (6..11), IMU biases (15..20), or gravity (21..22).
+    Eigen::Matrix<double, 23, 3> K = innovation_eff.solve(PHt.transpose()).transpose();
+    K.middleRows(6, 6).setZero();
+    K.middleRows(15, 8).setZero();
+
     const Eigen::Matrix<double, 23, 1> dx = K * residual;
     const Eigen::Matrix<double, 23, 23> A = Eigen::Matrix<double, 23, 23>::Identity() - K * H;
-    Eigen::Matrix<double, 23, 23> posterior = A * P * A.transpose() + K * obs.covariance * K.transpose();
+    Eigen::Matrix<double, 23, 23> posterior = A * P * A.transpose() + K * R_eff * K.transpose();
     if (!dx.allFinite() || !posterior.allFinite()) return;
     posterior = (0.5 * (posterior + posterior.transpose())).eval();
     s.boxplus(dx);
     kf.change_x(s);
     kf.change_P(posterior);
-    ROS_DEBUG("REVE velocity accepted: chi2=%.2f", chi2);
+    if (recovered)
+        ROS_DEBUG("REVE velocity accepted: chi2=%.2f (dt=%.3fs, huber_recovery)", chi2, dt_total);
+    else
+        ROS_DEBUG("REVE velocity accepted: chi2=%.2f (dt=%.3fs)", chi2, dt_total);
 }
 
 int main(int argc, char** argv)
@@ -931,9 +1111,14 @@ int main(int argc, char** argv)
     nh.param<vector<double>>("mapping/extrinsic_T", extrinT, vector<double>());
     nh.param<vector<double>>("mapping/extrinsic_R", extrinR, vector<double>());
     nh.param<bool>("radar/radar_en", radar_en, false);
+    nh.param<bool>("radar/delay_comp_en", radar_delay_comp_en, true);
+    nh.param<bool>("radar/robust_recovery_en", radar_robust_recovery_en, true);
     nh.param<string>("radar/radar_topic", radar_topic, "/reve/velocity");
     nh.param<string>("radar/frame_id", radar_frame, "mmwave_radar");
     nh.param<double>("radar/chi2_thr", radar_chi2_thr, 16.0);
+    nh.param<double>("radar/max_speed", radar_max_speed, 3.5);
+    nh.param<double>("radar/consistency_dv", radar_consistency_dv, 0.45);
+    nh.param<int>("radar/recovery_min_frames", radar_recovery_min_frames, 3);
     nh.param<double>("radar/time_tol", radar_time_tol, 0.05);
     nh.param<double>("radar/time_offset", radar_time_offset, 0.0);
     nh.param<double>("radar/covariance_scale", radar_covariance_scale, 1.0);
@@ -990,7 +1175,8 @@ int main(int argc, char** argv)
             ROS_FATAL("Invalid REVE extrinsics, timing or noise parameters");
             return 1;
         }
-        ROS_INFO_STREAM("REVE velocity fusion enabled on " << radar_topic);
+        ROS_INFO_STREAM("REVE velocity fusion enabled on " << radar_topic
+                        << " (IMU delay_comp_en=" << (radar_delay_comp_en ? "true" : "false") << ")");
     }
     //设置IMU的参数，对p_imu初始化（p_imu为ImuProcess的智能指针）
     p_imu->set_extrinsic(Lidar_T_wrt_IMU, Lidar_R_wrt_IMU);
@@ -1141,6 +1327,7 @@ int main(int argc, char** argv)
             {
                 RadarVelocityObservation obs;
                 bool got = false;
+                vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> imu_window;
                 {
                     std::lock_guard<mutex> lock(mtx_radar);
                     // Apply only the newest causal observation within the scan-end tolerance.
@@ -1150,20 +1337,18 @@ int main(int argc, char** argv)
                         radar_buffer.pop_front();
                         got = true;
                     }
-                }
-                if (got && lidar_end_time - obs.stamp <= radar_time_tol)
-                {
-                    const auto imu = std::min_element(Measures.imu.begin(), Measures.imu.end(),
-                        [&obs](const sensor_msgs::Imu::ConstPtr &a, const sensor_msgs::Imu::ConstPtr &b)
-                        {
-                            return std::abs(a->header.stamp.toSec() - obs.stamp) <
-                                   std::abs(b->header.stamp.toSec() - obs.stamp);
-                        });
-                    if (std::abs((*imu)->header.stamp.toSec() - obs.stamp) <= radar_time_tol)
+                    if (got && lidar_end_time - obs.stamp <= radar_time_tol)
                     {
-                        const auto &av = (*imu)->angular_velocity;
-                        fuse_radar_velocity(obs, V3D(av.x, av.y, av.z));
+                        for (const auto &smp : radar_imu_history)
+                        {
+                            if (smp.stamp >= obs.stamp - 0.03 && smp.stamp <= lidar_end_time + 0.03)
+                                imu_window.push_back(smp);
+                        }
                     }
+                }
+                if (got && lidar_end_time - obs.stamp <= radar_time_tol && !imu_window.empty())
+                {
+                    fuse_radar_velocity(obs, lidar_end_time, imu_window, p_imu->get_acc_scale());
                 }
             }
 

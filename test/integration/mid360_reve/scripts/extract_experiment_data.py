@@ -141,6 +141,7 @@ def inspect_input_bag(path):
         "imu_hz": float(1.0 / np.mean(np.diff(imu_ts))),
         "imu_static_pitch_deg": imu_pitch_deg,
         "imu_static_roll_deg": imu_roll_deg,
+        "imu_g0_unit": acc_norm.tolist(),
         "reve_count": len(reve_ts),
         "reve_frames": sorted(list(reve_frames)),
         "reve_pd_ok": reve_pd_ok,
@@ -156,7 +157,7 @@ def parse_chi2_log(log_path):
     pat = re.compile(
         r"\[DEBUG\] \[(?:[0-9]+\.[0-9]+,\s*)?([0-9]+\.[0-9]+)\]: REVE velocity (accepted|rejected): chi2=([0-9.eE+-]+)"
     )
-    ts, accepted, chi2s = [], [], []
+    ts, accepted, chi2s, huber, spd_gate = [], [], [], [], []
     with open(log_path, "r", errors="ignore") as f:
         for line in f:
             m = pat.search(line)
@@ -164,7 +165,15 @@ def parse_chi2_log(log_path):
                 ts.append(float(m.group(1)))
                 accepted.append(m.group(2) == "accepted")
                 chi2s.append(float(m.group(3)))
-    return np.array(ts), np.array(accepted, dtype=bool), np.array(chi2s)
+                huber.append("huber_recovery" in line)
+                spd_gate.append("spd=" in line)
+    return (
+        np.array(ts),
+        np.array(accepted, dtype=bool),
+        np.array(chi2s),
+        np.array(huber, dtype=bool),
+        np.array(spd_gate, dtype=bool),
+    )
 
 
 def interp_vec(t_src, y_src, t_dst):
@@ -255,7 +264,7 @@ def extract_all(in_bag, base_bag, fused_bag, fused_log, cfg_path, out_data_dir):
     err_b_rv = (v_I_b_at_rv - v_I_reve) * 1000.0
     err_f_rv = (v_I_f_at_rv - v_I_reve) * 1000.0
 
-    chi2_t, chi2_acc, chi2_val = parse_chi2_log(fused_log)
+    chi2_t, chi2_acc, chi2_val, chi2_huber, chi2_spd_gate = parse_chi2_log(fused_log)
     chi2_t_rel = chi2_t - t0
 
     spd_b = np.linalg.norm(v_b, axis=1)
@@ -298,6 +307,8 @@ def extract_all(in_bag, base_bag, fused_bag, fused_log, cfg_path, out_data_dir):
             "total": n_chi2,
             "accepted": n_acc,
             "rejected": n_rej,
+            "huber_recovery": int(np.sum(chi2_huber)),
+            "speed_gated": int(np.sum(chi2_spd_gate)),
             "accept_rate_pct": (100.0 * n_acc / n_chi2) if n_chi2 else 0.0,
             "acc_med": float(np.median(acc_vals)) if n_acc else 0.0,
             "acc_mean": float(np.mean(acc_vals)) if n_acc else 0.0,
@@ -315,6 +326,9 @@ def extract_all(in_bag, base_bag, fused_bag, fused_log, cfg_path, out_data_dir):
         t_rel=t_rel,
         p_b=p_b,
         p_f=p_f,
+        v_b=v_b,
+        v_f=v_f,
+        imu_g0_unit=np.array(bag_info["imu_g0_unit"], dtype=float),
         dp_mm=dp_mm,
         dp_norm_mm=dp_norm_mm,
         d_euler_deg=d_euler_deg,
@@ -333,6 +347,8 @@ def extract_all(in_bag, base_bag, fused_bag, fused_log, cfg_path, out_data_dir):
         chi2_t_rel=chi2_t_rel,
         chi2_acc=chi2_acc,
         chi2_val=chi2_val,
+        chi2_huber=chi2_huber,
+        chi2_spd_gate=chi2_spd_gate,
     )
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=2, ensure_ascii=False)
