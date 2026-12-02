@@ -38,6 +38,7 @@
 
 #include <vector>
 #include <cstdlib>
+#include <functional>
 
 #include <boost/bind.hpp>
 #include <Eigen/Core>
@@ -1616,7 +1617,12 @@ public:
 	}
 	
 	//iterated error state EKF update modified for one specific system.
-	void update_iterated_dyn_share_modified(double R, double &solve_time) {
+	// The optional correction adds a measurement block to each linearized LiDAR
+	// solve. It receives the increment and covariance conditioned on LiDAR in
+	// the current tangent space and returns whether it changed them.
+	void update_iterated_dyn_share_modified(
+		double R, double &solve_time,
+		const std::function<bool(const state &, cov &, vectorized_state &)> &correct = {}) {
 		
 		dyn_share_datastruct<scalar_type> dyn_share;
 		dyn_share.valid = true;
@@ -1813,6 +1819,13 @@ public:
 
 			//K_x = K_ * h_x_;
 			Matrix<scalar_type, n, 1> dx_ = K_h + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new; 
+			bool corrected = false;
+			cov corrected_covariance;
+			if (correct)
+			{
+				corrected_covariance = P_ - K_x.template leftCols<12>() * P_.template topRows<12>();
+				corrected = correct(x_, corrected_covariance, dx_);
+			}
 			state x_before = x_;
 			x_.boxplus(dx_);
 			dyn_share.converge = true;
@@ -1833,6 +1846,13 @@ public:
 
 			if(t > 1 || i == maximum_iter - 1)
 			{
+				// Transport the jointly conditioned covariance into the updated
+				// tangent space through the same SO3 and S2 resets as LiDAR.
+				if (corrected)
+				{
+					P_ = corrected_covariance;
+					K_x.setZero();
+				}
 				L_ = P_;
 				//std::cout << "iteration time" << t << "," << i << std::endl; 
 				Matrix<scalar_type, 3, 3> res_temp_SO3;

@@ -98,6 +98,7 @@ bool   lidar_pushed, flg_first_scan = true, flg_exit = false, flg_EKF_inited;
 bool   scan_pub_en = false, dense_pub_en = false, scan_body_pub_en = false;
 
 bool radar_en = false;
+bool radar_joint_update_en = false;
 bool radar_delay_comp_en = true;
 bool radar_robust_recovery_en = true;
 string radar_topic = "/reve/velocity";
@@ -107,6 +108,8 @@ double radar_time_tol = 0.05;
 double radar_time_offset = 0.0;  // Added to the reported REVE timestamp.
 double radar_covariance_scale = 1.0;
 double radar_max_speed = 3.5;             // Reject unphysical multipath velocity spikes (m/s).
+double radar_degen_ratio_hi = 0.35;       // Start smooth LiDAR axial degeneracy damping below l0/l1 < hi.
+double radar_degen_ratio_lo = 0.15;       // Full LiDAR axial degeneracy damping below l0/l1 <= lo.
 double radar_consistency_dv = 0.45;       // Max frame-to-frame radar speed jump to count as self-consistent.
 int    radar_recovery_min_frames = 3;     // Consecutive self-consistent frames required to break chi2 deadlock.
 vector<double> radar_extrinT, radar_extrinR;
@@ -124,6 +127,17 @@ struct RadarImuSample
     double stamp;
     V3D acc;
     V3D gyr;
+};
+using RadarImuWindow = vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>>;
+using RadarJacobian = Eigen::Matrix<double, 3, state_ikfom::DOF>;
+using StateCovariance = Eigen::Matrix<double, state_ikfom::DOF, state_ikfom::DOF>;
+using StateIncrement = Eigen::Matrix<double, state_ikfom::DOF, 1>;
+
+struct RadarGate
+{
+    bool accepted = false;
+    double chi2 = 0.0;
+    double noise_scale = 1.0;
 };
 deque<RadarVelocityObservation, Eigen::aligned_allocator<RadarVelocityObservation>> radar_buffer;
 deque<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> radar_imu_history;
@@ -864,6 +878,45 @@ void h_share_model(state_ikfom &s, esekfom::dyn_share_datastruct<double> &ekfom_
         /*** Measuremnt: distance to the closest surface/corner ***/
         ekfom_data.h(i) = -norm_p.intensity;
     }
+
+    // Degeneracy-aware LiDAR translational projection (Zhang et al. ICRA 2016):
+    // When radar fusion is active and the LiDAR translational Hessian A_tt = sum(n_i n_i^T)
+    // becomes geometrically degenerate along its minimum eigenvector u0 (l0 / l1 < ratio_hi),
+    // smoothly attenuate the u0 component of translational Jacobians so noisy tunnel-wall
+    // matches do not drag pos/vel along the unobservable tunnel axis.
+    if (radar_en && radar_robust_recovery_en && effct_feat_num >= 20 && radar_degen_ratio_hi > 0.0)
+    {
+        M3D A_tt = M3D::Zero();
+        for (int i = 0; i < effct_feat_num; i++)
+        {
+            const V3D n = ekfom_data.h_x.block<1, 3>(i, 0).transpose();
+            A_tt.noalias() += n * n.transpose();
+        }
+        Eigen::SelfAdjointEigenSolver<M3D> es(A_tt);
+        if (es.info() == Eigen::Success)
+        {
+            const double l0 = std::max(0.0, es.eigenvalues()(0));
+            const double l1 = std::max(1e-6, es.eigenvalues()(1));
+            const double ratio = l0 / l1;
+            double alpha = 0.0;
+            if (ratio < radar_degen_ratio_hi)
+            {
+                const double span = std::max(1e-3, radar_degen_ratio_hi - radar_degen_ratio_lo);
+                alpha = std::min(1.0, std::max(0.0, (radar_degen_ratio_hi - ratio) / span));
+                const V3D u0 = es.eigenvectors().col(0);
+                for (int i = 0; i < effct_feat_num; i++)
+                {
+                    Eigen::RowVector3d n_row = ekfom_data.h_x.block<1, 3>(i, 0);
+                    const double proj = n_row.dot(u0);
+                    ekfom_data.h_x.block<1, 3>(i, 0) = n_row - (alpha * proj) * u0.transpose();
+                }
+            }
+            if (ekfom_data.converge)
+            {
+                ROS_DEBUG("LiDAR eig: l0=%.1f l1=%.1f r01=%.3f alpha=%.2f", l0, l1, ratio, alpha);
+            }
+        }
+    }
     solve_time += omp_get_wtime() - solve_start_;
 }
 
@@ -878,7 +931,7 @@ static inline M3D skew_sym(const V3D &v)
 }
 
 static bool interp_radar_imu(
-    const vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> &hist,
+    const RadarImuWindow &hist,
     double t, V3D &acc, V3D &gyr)
 {
     if (hist.empty()) return false;
@@ -915,20 +968,16 @@ static bool interp_radar_imu(
 
 // Radar velocity measurement in radar axes, including lever arm and optional IMU backward
 // propagation to compensate causal REVE delay (state_time - obs.stamp).
-void fuse_radar_velocity(
-    const RadarVelocityObservation &obs,
-    double state_time,
-    const vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> &imu_hist,
-    double acc_scale)
+static bool linearize_radar_velocity(
+    const state_ikfom &s, const RadarVelocityObservation &obs, double state_time,
+    const RadarImuWindow &imu_hist, double acc_scale, V3D &residual, RadarJacobian &H)
 {
-    state_ikfom s = kf.get_x();
-    const auto P = kf.get_P();
     const M3D R_L = s.rot.toRotationMatrix();
     const M3D R_RI = Radar_R_wrt_IMU.transpose();
     const double dt_total = state_time - obs.stamp;
 
     V3D acc_o = V3D::Zero(), gyr_o = V3D::Zero();
-    if (!interp_radar_imu(imu_hist, obs.stamp, acc_o, gyr_o)) return;
+    if (!interp_radar_imu(imu_hist, obs.stamp, acc_o, gyr_o)) return false;
 
     M3D R_o = R_L;
     M3D R_delta = M3D::Identity();
@@ -940,7 +989,7 @@ void fuse_radar_velocity(
         V3D acc_L = V3D::Zero(), gyr_L = V3D::Zero();
         if (interp_radar_imu(imu_hist, state_time, acc_L, gyr_L))
         {
-            vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> knots;
+            RadarImuWindow knots;
             knots.reserve(imu_hist.size() + 2);
             knots.push_back(RadarImuSample{obs.stamp, acc_o, gyr_o});
             for (const auto &smp : imu_hist)
@@ -973,6 +1022,18 @@ void fuse_radar_velocity(
         }
     }
 
+    const V3D omega_o = gyr_o - s.bg;
+    residual = obs.velocity - R_RI * (v_I_o + omega_o.cross(Radar_T_wrt_IMU));
+    H.setZero();
+    H.block<3, 3>(0, 12) = R_RI * R_o.transpose();
+    H.block<3, 3>(0, 3)  = R_RI * skew_sym(u_I) * R_delta;
+    H.block<3, 3>(0, 15) = R_RI * skew_sym(Radar_T_wrt_IMU);
+    return residual.allFinite() && H.allFinite();
+}
+
+static RadarGate gate_radar_velocity(const RadarVelocityObservation &obs, const V3D &residual,
+                                    const M3D &S, double state_time)
+{
     // Track radar self-consistency across consecutive observations to distinguish multipath
     // spikes from persistent LiDAR-degeneracy drift.
     const double obs_speed = obs.velocity.norm();
@@ -994,78 +1055,102 @@ void fuse_radar_velocity(
     last_radar_fused_obs_stamp = obs.stamp;
     last_radar_obs_vel = obs.velocity;
 
-    const V3D omega_o = gyr_o - s.bg;
-    const V3D residual = obs.velocity - R_RI * (v_I_o + omega_o.cross(Radar_T_wrt_IMU));
-    if (!residual.allFinite()) return;
-
-    Eigen::Matrix<double, 3, 23> H = Eigen::Matrix<double, 3, 23>::Zero();
-    H.block<3, 3>(0, 12) = R_RI * R_o.transpose();
-    H.block<3, 3>(0, 3)  = R_RI * skew_sym(u_I) * R_delta;
-    H.block<3, 3>(0, 15) = R_RI * skew_sym(Radar_T_wrt_IMU);
-
-    const Eigen::Matrix<double, 23, 3> PHt = P * H.transpose();
-    const M3D S = H * PHt + obs.covariance;
-    if (!S.allFinite()) return;
+    if (!S.allFinite()) return {};
     const Eigen::LLT<M3D> innovation(S);
-    if (innovation.info() != Eigen::Success) return;
+    if (innovation.info() != Eigen::Success) return {};
     const double chi2 = residual.dot(innovation.solve(residual));
-
-    M3D R_eff = obs.covariance;
-    bool recovered = false;
+    const double dt_total = state_time - obs.stamp;
     if (!physically_plausible || !std::isfinite(chi2))
     {
         radar_consec_reject_count++;
         ROS_DEBUG("REVE velocity rejected: chi2=%.2f (dt=%.3fs, speed=%.2f)", chi2, dt_total, obs_speed);
-        return;
+        return {};
     }
     if (chi2 > radar_chi2_thr)
     {
         radar_consec_reject_count++;
-        // Anti-deadlock Huber recovery: if LiDAR has drifted during tunnel degeneracy while
-        // radar stays physically plausible and mutually self-consistent for several consecutive
-        // frames, apply Huber-inflated covariance instead of permanently locking out radar.
+        // Case 1: Mild LiDAR-drift tug-of-war (chi2 <= 100) while radar is physically
+        // plausible and mutually self-consistent (>= 2 consecutive frames). Fuse
+        // immediately at full weight (no lockout, no R inflation) to cut off
+        // positive-feedback axial drift snowballing in degenerate tunnels.
         if (radar_robust_recovery_en &&
-            radar_consec_reject_count >= radar_recovery_min_frames &&
-            radar_consistent_count >= radar_recovery_min_frames)
+            chi2 <= 100.0 &&
+            radar_consistent_count >= 2)
         {
-            const double huber_scale = std::min(10.0, std::sqrt(chi2 / radar_chi2_thr));
-            R_eff = huber_scale * obs.covariance;
-            recovered = true;
+            radar_consec_reject_count = 0;
+        }
+        // Case 2: Severe deadlock fallback (chi2 > 100) only after >= 3 consecutive
+        // self-consistent radar frames, with bounded Huber inflation (max 2.0x).
+        else if (radar_robust_recovery_en &&
+                 radar_consec_reject_count >= radar_recovery_min_frames &&
+                 radar_consistent_count >= radar_recovery_min_frames)
+        {
+            const double huber_scale = std::min(2.0, std::sqrt(chi2 / radar_chi2_thr));
+            return {true, chi2, huber_scale};
         }
         else
         {
             ROS_DEBUG("REVE velocity rejected: chi2=%.2f (dt=%.3fs)", chi2, dt_total);
-            return;
+            return {};
         }
     }
     else
     {
         radar_consec_reject_count = 0;
     }
+    return {true, chi2, 1.0};
+}
 
-    const M3D S_eff = H * PHt + R_eff;
-    const Eigen::LLT<M3D> innovation_eff(S_eff);
-    if (innovation_eff.info() != Eigen::Success) return;
+static bool apply_radar_correction(const RadarJacobian &H, const V3D &residual,
+                                   const M3D &noise, StateCovariance &P, StateIncrement &increment)
+{
+    const Eigen::Matrix<double, state_ikfom::DOF, 3> PHt = P * H.transpose();
+    const Eigen::LLT<M3D> innovation(H * PHt + noise);
+    if (innovation.info() != Eigen::Success) return false;
 
     // Schmidt-Kalman isolation: let radar velocity update pos (0..2), rot (3..5), vel (12..14),
     // while preventing LiDAR-vs-radar conflict during tunnel degeneracy from corrupting
     // LiDAR extrinsics (6..11), IMU biases (15..20), or gravity (21..22).
-    Eigen::Matrix<double, 23, 3> K = innovation_eff.solve(PHt.transpose()).transpose();
+    Eigen::Matrix<double, state_ikfom::DOF, 3> K = innovation.solve(PHt.transpose()).transpose();
     K.middleRows(6, 6).setZero();
     K.middleRows(15, 8).setZero();
 
-    const Eigen::Matrix<double, 23, 1> dx = K * residual;
-    const Eigen::Matrix<double, 23, 23> A = Eigen::Matrix<double, 23, 23>::Identity() - K * H;
-    Eigen::Matrix<double, 23, 23> posterior = A * P * A.transpose() + K * R_eff * K.transpose();
-    if (!dx.allFinite() || !posterior.allFinite()) return;
-    posterior = (0.5 * (posterior + posterior.transpose())).eval();
+    const StateIncrement dx = K * residual;
+    const StateCovariance A = StateCovariance::Identity() - K * H;
+    const StateCovariance posterior = A * P * A.transpose() + K * noise * K.transpose();
+    if (!dx.allFinite() || !posterior.allFinite()) return false;
+    increment += dx;
+    P = 0.5 * (posterior + posterior.transpose());
+    return true;
+}
+
+static void log_radar_acceptance(const RadarGate &gate, double dt)
+{
+    if (gate.noise_scale > 1.0)
+        ROS_DEBUG("REVE velocity accepted: chi2=%.2f (dt=%.3fs, huber_recovery)", gate.chi2, dt);
+    else if (gate.chi2 > radar_chi2_thr)
+        ROS_DEBUG("REVE velocity accepted: chi2=%.2f (dt=%.3fs, consistency_recovery)", gate.chi2, dt);
+    else
+        ROS_DEBUG("REVE velocity accepted: chi2=%.2f (dt=%.3fs)", gate.chi2, dt);
+}
+
+static void fuse_radar_velocity(const RadarVelocityObservation &obs, double state_time,
+                                const RadarImuWindow &imu_hist, double acc_scale)
+{
+    state_ikfom s = kf.get_x();
+    StateCovariance P = kf.get_P();
+    RadarJacobian H;
+    V3D residual;
+    if (!linearize_radar_velocity(s, obs, state_time, imu_hist, acc_scale, residual, H)) return;
+    const RadarGate gate = gate_radar_velocity(obs, residual, H * P * H.transpose() + obs.covariance,
+                                              state_time);
+    if (!gate.accepted) return;
+    StateIncrement dx = StateIncrement::Zero();
+    if (!apply_radar_correction(H, residual, gate.noise_scale * obs.covariance, P, dx)) return;
     s.boxplus(dx);
     kf.change_x(s);
-    kf.change_P(posterior);
-    if (recovered)
-        ROS_DEBUG("REVE velocity accepted: chi2=%.2f (dt=%.3fs, huber_recovery)", chi2, dt_total);
-    else
-        ROS_DEBUG("REVE velocity accepted: chi2=%.2f (dt=%.3fs)", chi2, dt_total);
+    kf.change_P(P);
+    log_radar_acceptance(gate, state_time - obs.stamp);
 }
 
 int main(int argc, char** argv)
@@ -1112,11 +1197,14 @@ int main(int argc, char** argv)
     nh.param<vector<double>>("mapping/extrinsic_R", extrinR, vector<double>());
     nh.param<bool>("radar/radar_en", radar_en, false);
     nh.param<bool>("radar/delay_comp_en", radar_delay_comp_en, true);
+    nh.param<bool>("radar/joint_update_en", radar_joint_update_en, false);
     nh.param<bool>("radar/robust_recovery_en", radar_robust_recovery_en, true);
     nh.param<string>("radar/radar_topic", radar_topic, "/reve/velocity");
     nh.param<string>("radar/frame_id", radar_frame, "mmwave_radar");
     nh.param<double>("radar/chi2_thr", radar_chi2_thr, 16.0);
     nh.param<double>("radar/max_speed", radar_max_speed, 3.5);
+    nh.param<double>("radar/degen_ratio_hi", radar_degen_ratio_hi, 0.35);
+    nh.param<double>("radar/degen_ratio_lo", radar_degen_ratio_lo, 0.15);
     nh.param<double>("radar/consistency_dv", radar_consistency_dv, 0.45);
     nh.param<int>("radar/recovery_min_frames", radar_recovery_min_frames, 3);
     nh.param<double>("radar/time_tol", radar_time_tol, 0.05);
@@ -1321,35 +1409,71 @@ int main(int argc, char** argv)
             /*** iterated state estimation ***/
             double t_update_start = omp_get_wtime();
             double solve_H_time = 0;
-            kf.update_iterated_dyn_share_modified(LASER_POINT_COV, solve_H_time);
-
+            RadarVelocityObservation obs;
+            bool got = false;
+            RadarImuWindow imu_window;
             if (radar_en && !Measures.imu.empty())
             {
-                RadarVelocityObservation obs;
-                bool got = false;
-                vector<RadarImuSample, Eigen::aligned_allocator<RadarImuSample>> imu_window;
+                std::lock_guard<mutex> lock(mtx_radar);
+                // Apply only the newest causal observation within the scan-end tolerance.
+                while (!radar_buffer.empty() && radar_buffer.front().stamp <= lidar_end_time)
                 {
-                    std::lock_guard<mutex> lock(mtx_radar);
-                    // Apply only the newest causal observation within the scan-end tolerance.
-                    while (!radar_buffer.empty() && radar_buffer.front().stamp <= lidar_end_time)
+                    obs = radar_buffer.front();
+                    radar_buffer.pop_front();
+                    got = true;
+                }
+                if (got && lidar_end_time - obs.stamp <= radar_time_tol)
+                {
+                    for (const auto &smp : radar_imu_history)
                     {
-                        obs = radar_buffer.front();
-                        radar_buffer.pop_front();
-                        got = true;
+                        if (smp.stamp >= obs.stamp - 0.03 && smp.stamp <= lidar_end_time + 0.03)
+                            imu_window.push_back(smp);
                     }
-                    if (got && lidar_end_time - obs.stamp <= radar_time_tol)
-                    {
-                        for (const auto &smp : radar_imu_history)
+                }
+            }
+
+            const double acc_scale = p_imu->get_acc_scale();
+            if (radar_joint_update_en && !imu_window.empty())
+            {
+                RadarGate gate;
+                bool gated = false;
+                bool applied = false;
+                kf.update_iterated_dyn_share_modified(
+                    LASER_POINT_COV, solve_H_time,
+                    [&](const state_ikfom &s, StateCovariance &P, StateIncrement &dx) {
+                        if (gated && !gate.accepted) return false;
+                        RadarJacobian H;
+                        V3D residual;
+                        if (!linearize_radar_velocity(s, obs, lidar_end_time, imu_window, acc_scale,
+                                                      residual, H)) return false;
+
+                        // Block elimination of the stacked linearized system. Condition the
+                        // radar innovation on the LiDAR increment and share the same iterate.
+                        residual -= H * dx;
+                        if (!gated)
                         {
-                            if (smp.stamp >= obs.stamp - 0.03 && smp.stamp <= lidar_end_time + 0.03)
-                                imu_window.push_back(smp);
+                            gate = gate_radar_velocity(obs, residual,
+                                                      H * P * H.transpose() + obs.covariance,
+                                                      lidar_end_time);
+                            gated = true;
                         }
-                    }
-                }
-                if (got && lidar_end_time - obs.stamp <= radar_time_tol && !imu_window.empty())
-                {
-                    fuse_radar_velocity(obs, lidar_end_time, imu_window, p_imu->get_acc_scale());
-                }
+                        if (!gate.accepted) return false;
+                        const bool corrected = apply_radar_correction(H, residual,
+                                                                      gate.noise_scale * obs.covariance,
+                                                                      P, dx);
+                        applied |= corrected;
+                        return corrected;
+                    });
+                if (applied)
+                    log_radar_acceptance(gate, lidar_end_time - obs.stamp);
+                else if (!gated)
+                    fuse_radar_velocity(obs, lidar_end_time, imu_window, acc_scale);
+            }
+            else
+            {
+                kf.update_iterated_dyn_share_modified(LASER_POINT_COV, solve_H_time);
+                if (!imu_window.empty())
+                    fuse_radar_velocity(obs, lidar_end_time, imu_window, acc_scale);
             }
 
             state_point = kf.get_x();

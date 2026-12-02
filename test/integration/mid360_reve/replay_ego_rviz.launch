@@ -4,6 +4,7 @@
      可选参数：
        bag_path:=/abs/path/to/your.bag
        radar_en:=true|false
+       radar_joint_update_en:=true|false
        radar_frame:=radar_reve|mmwave_radar
        goal_height:=0.0        (手持包 planning_map 原点 Z=0 在腰胸高度，设 0.0 刚好在室内中层)
        ground_height:=-1.5     (覆盖地面 -1.5 m 到天花板 +2.5 m)
@@ -12,6 +13,7 @@
 <launch>
   <arg name="bag_path" default="$(find fast_lio_global)/rosbags/mid360_reve_25deg_indoor_calib_air_20261130_200534.bag"/>
   <arg name="radar_en" default="true"/>
+  <arg name="radar_joint_update_en" default="true"/>
   <arg name="radar_frame" default="radar_reve"/>
   <arg name="rate" default="1.0"/>
   <arg name="delay" default="3.0"/>
@@ -37,6 +39,7 @@
   <param name="publish/scan_publish_en" type="bool" value="true"/>
   <param name="publish/dense_publish_en" type="bool" value="true"/>
   <param name="radar/radar_en" type="bool" value="$(arg radar_en)"/>
+  <param name="radar/joint_update_en" type="bool" value="$(arg radar_joint_update_en)"/>
   <param name="radar/frame_id" type="string" value="$(arg radar_frame)"/>
 
   <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen" required="true"/>
