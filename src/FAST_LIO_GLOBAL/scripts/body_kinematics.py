@@ -8,8 +8,8 @@ import numpy as np
 import rospy
 import tf2_ros
 from fast_lio_global.msg import BodyKinematics
-from geometry_msgs.msg import Point, Quaternion, TransformStamped, Vector3
-from nav_msgs.msg import Odometry
+from geometry_msgs.msg import Point, PoseStamped, Quaternion, TransformStamped, Vector3
+from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import Imu, PointCloud2, PointField
 from tf.transformations import (euler_matrix, quaternion_conjugate, quaternion_from_matrix,
                                 quaternion_matrix, quaternion_multiply)
@@ -52,6 +52,9 @@ class BodyKinematicsNode:
         self.vehicle_tf = tf2_ros.TransformBroadcaster()
         self.publisher = rospy.Publisher("/body_kinematics", BodyKinematics, queue_size=10)
         self.odom_pub = rospy.Publisher("/body_odometry", Odometry, queue_size=10)
+        self.path_pub = rospy.Publisher("/body_path", Path, queue_size=2)
+        self.body_path = Path()
+        self.body_path.header.frame_id = "planning_map"
         self.cloud_pub = rospy.Publisher("/planning/cloud_registered", PointCloud2, queue_size=2)
         self.imu_sub = rospy.Subscriber(rospy.get_param("common/imu_topic", "/livox/imu"), Imu,
                                         self.collect_imu, queue_size=200)
@@ -143,6 +146,7 @@ class BodyKinematicsNode:
         restarting = self.previous_stamp is None or stamp < self.previous_stamp
         if restarting:
             self.alignment = None
+            self.body_path.poses.clear()
         if self.alignment is None and np.linalg.norm([v.x, v.y, v.z]) < 0.15:
             self.align_map(stamp, world_from_imu, world_from_body, center)
         if restarting:
@@ -185,6 +189,12 @@ class BodyKinematicsNode:
         odom.twist.twist.linear = output.body_linear_velocity
         odom.twist.twist.angular = Vector3(*(world_from_body.T @ omega_world))
         self.odom_pub.publish(odom)
+        pose_stamped = PoseStamped()
+        pose_stamped.header = odom.header
+        pose_stamped.pose = odom.pose.pose
+        self.body_path.header.stamp = stamp
+        self.body_path.poses.append(pose_stamped)
+        self.path_pub.publish(self.body_path)
         self.vehicle_tf.sendTransform(frame_transform("planning_map", "base_link", stamp,
                                                      rotation @ (center - origin), odom.pose.pose.orientation))
 

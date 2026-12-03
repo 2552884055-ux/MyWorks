@@ -12,6 +12,7 @@ from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import PointCloud2
 from tf.transformations import euler_from_quaternion, quaternion_from_euler
+from visualization_msgs.msg import Marker, MarkerArray
 
 MAP, ODOM = "map", "planning_map"
 
@@ -140,6 +141,7 @@ class LoopBackend:
         self.fix_pub = rospy.Publisher("/loop_backend/home_match", PoseStamped, queue_size=1)
         self.pose_pub = rospy.Publisher("/loop_backend/global_pose", PoseStamped, queue_size=10)
         self.path_pub = rospy.Publisher("/loop_backend/path", Path, queue_size=1, latch=True)
+        self.marker_pub = rospy.Publisher("/loop_backend/markers", MarkerArray, queue_size=2, latch=True)
         self.reset()
         self.odometry_sub = rospy.Subscriber("/body_odometry", Odometry, self.broadcast, queue_size=20)
         self.odometry = message_filters.Subscriber("/body_odometry", Odometry, queue_size=20)
@@ -157,6 +159,46 @@ class LoopBackend:
         self.last_odom = None
         self.last_loop = None
         self.home_scans = []
+        self.dense_odom = []
+        self.dense_path_poses = []
+        self.home_global = None
+
+    def publish_markers(self, stamp, current_global):
+        if self.home_global is None:
+            return
+        start = self.home_global[:3]
+        end = current_global[:3]
+        dist = float(np.linalg.norm(end - start))
+        arr = MarkerArray()
+
+        def sphere(mid, pos, rgba, diameter):
+            m = Marker()
+            m.header.frame_id, m.header.stamp = MAP, stamp
+            m.ns, m.id, m.type, m.action = "start_end", mid, Marker.SPHERE, Marker.ADD
+            m.pose.position.x, m.pose.position.y, m.pose.position.z = pos
+            m.pose.orientation.w = 1.0
+            m.scale.x = m.scale.y = m.scale.z = diameter
+            m.color.r, m.color.g, m.color.b, m.color.a = rgba
+            return m
+
+        def label(mid, pos, z_off, text, rgba):
+            m = Marker()
+            m.header.frame_id, m.header.stamp = MAP, stamp
+            m.ns, m.id, m.type, m.action = "start_end", mid, Marker.TEXT_VIEW_FACING, Marker.ADD
+            m.pose.position.x, m.pose.position.y, m.pose.position.z = pos[0], pos[1], pos[2] + z_off
+            m.pose.orientation.w = 1.0
+            m.scale.z = 0.22
+            m.color.r, m.color.g, m.color.b, m.color.a = rgba
+            m.text = text
+            return m
+
+        arr.markers = [
+            sphere(0, start, (0.1, 0.95, 0.2, 0.95), 0.16),
+            label(1, start, -0.25, "START (0,0,0)", (0.2, 1.0, 0.3, 1.0)),
+            sphere(2, end, (1.0, 0.85, 0.0, 0.95), 0.14),
+            label(3, end, 0.32, f"END (err={dist:.2f}m)", (1.0, 0.9, 0.1, 1.0)),
+        ]
+        self.marker_pub.publish(arr)
 
     @staticmethod
     def odom_pose(msg):
@@ -175,7 +217,17 @@ class LoopBackend:
         tf_msg.transform.translation.x, tf_msg.transform.translation.y, tf_msg.transform.translation.z = correction[:3]
         tf_msg.transform.rotation = pose_message(MAP, msg.header.stamp, correction).pose.orientation
         self.tf.sendTransform(tf_msg)
-        self.pose_pub.publish(pose_message(MAP, msg.header.stamp, compose(correction, current)))
+        global_pose = compose(correction, current)
+        global_msg = pose_message(MAP, msg.header.stamp, global_pose)
+        self.pose_pub.publish(global_msg)
+        self.publish_markers(msg.header.stamp, global_pose)
+        if not self.dense_odom or msg.header.stamp > self.dense_odom[-1][0]:
+            self.dense_odom.append((msg.header.stamp, current))
+            self.dense_path_poses.append(global_msg)
+            path = Path()
+            path.header.frame_id, path.header.stamp = MAP, msg.header.stamp
+            path.poses = self.dense_path_poses
+            self.path_pub.publish(path)
 
     def scan(self, odom, cloud):
         stamp = odom.header.stamp
@@ -222,7 +274,9 @@ class LoopBackend:
         if not self.frames:
             self.frames.append(frame)
             self.home_scans.append((stamp, points))
-            self.home_pub.publish(pose_message(MAP, stamp, compose(self.anchor, frame.odom)))
+            self.home_global = compose(self.anchor, frame.odom)
+            self.home_pub.publish(pose_message(MAP, stamp, self.home_global))
+            self.publish_markers(stamp, self.home_global)
             return
         if home_sample:
             self.home_scans.append((stamp, points + current[:3].astype(np.float32) - home.odom[:3].astype(np.float32)))
@@ -280,13 +334,15 @@ class LoopBackend:
                 if previous is not None and index == 0 and previous[0] == 0:
                     self.edges = [edge for edge in self.edges if edge[0] != 0]
                 self.edges.append((index, newest, constraint))
-                global_poses = self.optimize()
+                global_poses, dense_global = self.optimize()
                 self.correction = compose(global_poses[-1], relative(frame.odom, np.zeros(4)))
                 self.last_loop = index, frame.odom[:3]
+                self.dense_path_poses = [pose_message(MAP, st, pose) for st, pose in dense_global]
                 path = Path()
                 path.header.frame_id, path.header.stamp = MAP, frame.stamp
-                path.poses = [pose_message(MAP, node.stamp, pose) for node, pose in zip(self.frames, global_poses)]
+                path.poses = self.dense_path_poses
                 self.path_pub.publish(path)
+                self.publish_markers(frame.stamp, global_poses[-1])
                 rospy.loginfo("Loop %d -> %d overlap=%.3f rmse=%.3f correction=%.3f",
                               index, newest, overlap, rmse, np.linalg.norm(self.correction[:3] - self.anchor[:3]))
             if index == 0 and np.linalg.norm(constraint[:2]) <= self.home_match_radius:
@@ -336,7 +392,20 @@ class LoopBackend:
             np.interp(length, length[ids], np.unwrap(corrections[:, d]) if d == 3 else corrections[:, d])
             for d in range(4)
         ])
-        return [compose(corr, pose) for corr, pose in zip(interpolated, local)]
+        key_global = [compose(corr, pose) for corr, pose in zip(interpolated, local)]
+        # Interpolate solved corrections onto every 10 Hz odometry sample for a smooth global path.
+        dense_snap = list(self.dense_odom)
+        if dense_snap:
+            key_t = np.array([node.stamp.to_sec() for node in self.frames])
+            dense_t = np.array([st.to_sec() for st, _ in dense_snap])
+            dense_corr = np.column_stack([
+                np.interp(dense_t, key_t, np.unwrap(interpolated[:, d]) if d == 3 else interpolated[:, d])
+                for d in range(4)
+            ])
+            dense_global = [(st, compose(c, pose)) for (st, pose), c in zip(dense_snap, dense_corr)]
+        else:
+            dense_global = [(node.stamp, pose) for node, pose in zip(self.frames, key_global)]
+        return key_global, dense_global
 
 
 if __name__ == "__main__":

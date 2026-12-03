@@ -163,7 +163,7 @@ Visualization Manager:
       Buffer Length: 1
       Class: rviz/Path
       Color: 255; 60; 40
-      Enabled: false
+      Enabled: true
       Head Diameter: 0.10000000149011612
       Head Length: 0.10000000149011612
       Length: 0.10000000149011612
@@ -182,7 +182,39 @@ Visualization Manager:
       Shaft Length: 0.10000000149011612
       Topic: /loop_backend/path
       Unreliable: false
-      Value: false
+      Value: true
+    - Alpha: 1
+      Buffer Length: 1
+      Class: rviz/Path
+      Color: 0; 220; 255
+      Enabled: true
+      Head Diameter: 0.10000000149011612
+      Head Length: 0.10000000149011612
+      Length: 0.10000000149011612
+      Line Style: Billboards
+      Line Width: 0.06000000052154064
+      Name: PX4Ctrl / EGO Path (10Hz)
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Pose Color: 255; 85; 255
+      Pose Style: None
+      Queue Size: 10
+      Radius: 0.029999999329447746
+      Shaft Diameter: 0.05000000074505806
+      Shaft Length: 0.10000000149011612
+      Topic: /body_path
+      Unreliable: false
+      Value: true
+    - Class: rviz/MarkerArray
+      Enabled: true
+      Marker Topic: /loop_backend/markers
+      Name: Start & End Markers
+      Namespaces:
+        start_end: true
+      Queue Size: 10
+      Value: true
     - Angle Tolerance: 0.10000000149011612
       Class: rviz/Odometry
       Covariance:
@@ -236,7 +268,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/Orbit
-      Distance: 6.549546241760254
+      Distance: 4.204387664794922
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -244,17 +276,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 2.137493133544922
-        Y: 1.500304937362671
-        Z: 0.944523811340332
+        X: 0.04427266865968704
+        Y: -0.2666017413139343
+        Z: 0.705669641494751
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.09479660540819168
+      Pitch: 0.3597971796989441
       Target Frame: <Fixed Frame>
-      Yaw: 4.479997158050537
+      Yaw: 4.760002136230469
     Saved: ~
 Window Geometry:
   Displays:
