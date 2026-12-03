@@ -81,6 +81,8 @@ roslaunch fast_lio_global mid360_live.launch
 
 雷达在启动时应保持静止，等待 IMU 初始化。驱动发布 `/livox/lidar` 和 `/livox/imu`，FAST-LIO 发布 `/Odometry`、`/cloud_registered` 和 `/path`。查看话题的终端也需加载 `devel/setup.bash` 并设置相同的 `ROS_MASTER_URI`。如果同一 ROS Master 已有兼容的 Livox 驱动在发布这两个输入话题，可用 `start_driver:=false` 启动。
 
+实机 launch 默认开启 REVE 联合 IESKF、回环后端和全局航点桥。毫米波采集与 REVE 需另行在同一 ROS Master 启动，并以 `mmwave_radar` 为坐标系发布 `/reve/velocity`。可用 `radar_en:=false` 关闭 REVE 融合，或用 `loop_backend:=false` 关闭回环和航点桥。
+
 独立的转换节点订阅 MyWorks 的 `/Odometry`。用 `rostopic echo /body_kinematics` 查看机体几何中心的位置 `position`（m）、起始机体系速度 `linear_velocity`（m/s）和当前机体系速度 `body_linear_velocity`（m/s，前、左、上）。位置和起始机体系速度均沿第一帧机体的固定坐标轴表达，原点取第一帧机体中心。机身水平启动时，固定系的 Z 轴竖直向上。节点使用相邻里程计姿态估算角速度并补偿安装偏移，第二帧起发布结果。安装参数位于 `mid360.yaml` 的 `body_kinematics` 段。
 
 ### 用机体中心进行 EGO 路径规划

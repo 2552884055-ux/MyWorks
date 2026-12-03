@@ -31,7 +31,7 @@
 - **配置文件默认已切为联合 IESKF**：
   - `src/FAST_LIO_GLOBAL/config/mid360.yaml`：`joint_update_en: true`、`covariance_scale: 1.0`、`chi2_thr: 16.0`、`delay_comp_en: true`、`robust_recovery_en: true`、`max_speed: 3.5`（用户实机飞行速度上限 **`2.0 m/s`**，`3.5 m/s` 留足 `1.5 m/s` 余量，**无需改动**）、`degen_ratio_hi: 0.0`、`time_tol: 0.25`、`time_offset: -0.112`、`frame_id: "mmwave_radar"`。
   - `test/integration/mid360_reve/replay_rviz.launch` 与 `replay_ego_rviz.launch`：均已默认 `radar_en:=true`、`radar_joint_update_en:=true`。
-  - **注意**：`mid360.yaml` 中 `radar/radar_en` 默认仍为 `false`（由 launch 文件传 `true` 开启），实机 launch 需显式传 `radar/radar_en:=true`。
+  - **注意**：`mid360.yaml` 中 `radar/radar_en` 默认仍为 `false`。`mid360_live.launch` 默认开启 REVE 融合和回环后端，需在同一 ROS Master 另行启动 REVE 发布 `/reve/velocity`。
 
 ### 2.2 隧道包 `213601` 实测结果对比（全链路高负载，`170.4 m` 往返）
 | 版本 | 起终点 3D 闭环差 | 去程速度偏（`40–75 s`） | 返程速度偏（`85–125 s`） | 卡方通过率 | Huber 降权 / 中位 $\chi^2$ |

@@ -1,7 +1,7 @@
 <launch>
   <arg name="start_driver" default="true" />
-  <arg name="radar_en" default="false" />
-  <arg name="loop_backend" default="false" />
+  <arg name="radar_en" default="true" />
+  <arg name="loop_backend" default="true" />
   <arg name="map_origin_xyz_yaw" default="[0, 0, 0, 0]" />
 
   <include if="$(arg start_driver)" file="$(find livox_ros_driver2)/launch_ROS1/msg_MID360.launch" />
