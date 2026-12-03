@@ -20,6 +20,8 @@
   <arg name="delay" default="3.0"/>
   <arg name="rviz" default="true"/>
   <arg name="loop_backend" default="true"/>
+  <arg name="replay_tof" default="false"/>
+  <arg name="tof_bag_topics" value="$(eval '/tof/front /tof/rear /tof/left /tof/right' if arg('replay_tof') else '')"/>
   <arg name="goal_height" default="0.0"/>
   <!-- 略高于地面(-1.15m)且截断天花板(+1.65m)，俯视可清晰看到白底网格与按高度分色的3D障碍物块 -->
   <arg name="ground_height" default="-1.05"/>
@@ -77,5 +79,5 @@
 
   <!-- 4. 离线数据包回放（仅播传感器原始话题） -->
   <node pkg="rosbag" type="play" name="rosbag_play" output="screen"
-        args="--clock -d $(arg delay) -r $(arg rate) $(arg bag_path) --topics /livox/lidar /livox/imu /reve/velocity"/>
+        args="--clock -d $(arg delay) -r $(arg rate) $(arg bag_path) --topics /livox/lidar /livox/imu /reve/velocity $(arg tof_bag_topics)"/>
 </launch>

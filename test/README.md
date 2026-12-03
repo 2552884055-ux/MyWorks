@@ -7,6 +7,8 @@
 | STM32 串口、四路 ToF 测距、速度限幅和两张实时图 | ToF 采集板和 ROS Noetic，可选桌面显示 | [ToF 台架测试](tof/README.md) |
 | IWR6843AOP 点云、REVE 三轴速度和实时图 | IWR6843AOP 和 ROS Noetic，可选桌面显示 | [REVE 实时测速台架测试](reve/README.md) |
 | Mid-360、REVE 和纯 FAST-LIO 一键录包 | Mid-360、IWR6843AOP 和 ROS Noetic | [Mid-360 与 REVE 同步采集](integration/mid360_reve/README.md) |
+| EGO 轨迹进入 PX4Ctrl 并触发内置 ToF 限幅 | ROS Noetic、已编译的 PX4Ctrl、同步 rosbag | [离线控制联调](integration/mid360_reve/README.md#ego-与-px4ctrl-内置-tof-离线控制联调) |
+| 激光平移约束强度与退化方向 | ROS Noetic、已编译的 FAST-LIO、隧道与室内 rosbag | [几何退化量化报告](integration/mid360_reve/report/geometry_degeneracy/TEST_REPORT.md) |
 
 ## 后续测试怎么归档
 

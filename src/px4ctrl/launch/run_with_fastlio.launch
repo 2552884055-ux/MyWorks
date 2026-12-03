@@ -1,7 +1,9 @@
 <launch>
   <arg name="fcu_url" default="" />
   <arg name="ctrl_config" default="$(find px4ctrl)/config/ctrl_param_fpv.yaml" />
+  <arg name="start_ego" default="true" />
   <arg name="start_serial" default="true" />
+  <arg name="tof_enabled" default="true" />
   <arg name="port" default="/dev/ttyUSB0" />
   <arg name="baud" default="115200" />
   <arg name="goal_height" default="1.0" />
@@ -15,7 +17,7 @@
   <arg name="braking_deceleration" default="0.3" />
   <arg name="braking_delay" default="0.3" />
 
-  <include file="$(find ego_planner)/launch/run_with_fastlio.launch">
+  <include if="$(arg start_ego)" file="$(find ego_planner)/launch/run_with_fastlio.launch">
     <arg name="odom_topic" value="$(arg odom_topic)" />
     <arg name="goal_height" value="$(arg goal_height)" />
   </include>
@@ -39,7 +41,7 @@
     <param name="auto_takeoff_land/enable" value="false" />
     <param name="auto_takeoff_land/enable_auto_arm" value="false" />
     <param name="auto_takeoff_land/no_RC" value="false" />
-    <param name="tof/enabled" value="true" />
+    <param name="tof/enabled" type="bool" value="$(arg tof_enabled)" />
     <param name="tof/stop_distance" type="double" value="$(arg stop_distance)" />
     <param name="tof/slow_distance" type="double" value="$(arg slow_distance)" />
     <param name="tof/max_horizontal_speed" type="double" value="$(arg max_horizontal_speed)" />

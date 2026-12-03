@@ -53,3 +53,28 @@ PoseStamped 航点需要有效四元数，只指定位置时可使用 `orientati
 现场使用 `mid360_live.launch` 时默认开启 REVE 融合、回环后端和航点桥。REVE 需在同一 ROS Master 发布 `/reve/velocity`。默认全局原点取本次启动的 `planning_map` 原点。已测量的场地坐标可通过 `map_origin_xyz_yaw:='[x, y, z, yaw]'` 配置，姿态参数单位为弧度。绝对坐标精度取决于场地标定与后端重访约束。
 
 PX4Ctrl 的 `run_with_fastlio.launch` 接受 `precision_land_enabled:=true`，使用 `/body_odometry` 并在已解锁、OFFBOARD、RC 命令档和新鲜近地目标有效时接管垂直下降。下降的水平定点来自桥接后的 `planning_map` 落点。实飞验收需另测，离线轨迹回放和合成悬停测试可覆盖导航与落点交接条件。
+
+## EGO 与 PX4Ctrl 内置 ToF 离线控制联调
+
+此入口使用 rosbag 提供真实的激光、IMU 和 REVE 数据，运行定位、EGO 和 PX4Ctrl。软件测试节点提供飞控状态、RC 和 IMU 反馈。默认在进入 OFFBOARD 后向 EGO 下发当前机头方向前方 3 m 的目标，合成前向 ToF 在首条轨迹指令后维持 1.5 m 三秒，再切换到 0.25 m。姿态与推力指令发布到隔离的 `/offline_control/attitude_target`。
+
+需要 ROS Noetic、已编译的工作区、PX4Ctrl 和 `mavros_msgs` 的 Python 接口，以及本地 rosbag。从 MyWorks 根目录启动。
+
+```bash
+source devel/setup.bash
+if [ -f .build_deps/mavros-root/setup-local.bash ]; then
+  source .build_deps/mavros-root/setup-local.bash
+fi
+export ROS_MASTER_URI=http://127.0.0.1:11446 ROS_IP=127.0.0.1
+roslaunch -p 11446 test/integration/mid360_reve/replay_ego_control.launch rviz:=false
+```
+
+| 话题 | 用途 |
+| --- | --- |
+| `/body_odometry`、`/planning/bspline`、`/position_cmd` | 核对定位、EGO 样条和跟踪目标，控制坐标系为 `planning_map` |
+| `/offline_control/tof/front`、`rear`、`left`、`right` | 合成的四路测距 |
+| `/offline_control/tof_phase` | 标记合成前方畅通、合成前方受阻或录包测距 |
+| `/offline_control/debug` | 查看控制器限幅后的目标速度和加速度 |
+| `/offline_control/attitude_target` | 查看隔离的姿态与推力输出 |
+
+通过标准为 EGO 发布样条及跟踪目标，PX4Ctrl 进入 `CMD_CTRL` 后持续发布有限值的姿态与推力，前方受阻时抑制朝前的目标速度与加速度。使用 `tof_enabled:=false` 可在同一数据包和合成场景下进行对照。使用带 `/tof/front` 等四路话题的同步 bag 时，传 `synthetic_tof:=false bag_path:=/绝对路径/数据.bag`。使用 RViz 手动下发目标时可传 `auto_goal:=false`。此测试测量的是控制输出，机体运动由录包提供。

@@ -1,0 +1,55 @@
+<!-- 从 MyWorks 根目录运行
+     source devel/setup.bash && roslaunch test/integration/mid360_reve/replay_ego_control.launch rviz:=false
+-->
+<launch>
+  <arg name="bag_path" default="$(find fast_lio_global)/rosbags/mid360_reve_tunnel_20261201_213601.bag"/>
+  <arg name="radar_frame" default="mmwave_radar"/>
+  <arg name="rviz" default="true"/>
+  <arg name="rate" default="1.0"/>
+  <arg name="tof_enabled" default="true"/>
+  <arg name="synthetic_tof" default="true"/>
+  <arg name="auto_goal" default="true"/>
+  <arg name="front_clearance" default="1.5"/>
+  <arg name="front_obstacle" default="0.25"/>
+  <arg name="clear_duration" default="3.0"/>
+
+  <include file="$(dirname)/replay_ego_rviz.launch">
+    <arg name="bag_path" value="$(arg bag_path)"/>
+    <arg name="radar_frame" value="$(arg radar_frame)"/>
+    <arg name="rate" value="$(arg rate)"/>
+    <arg name="rviz" value="$(arg rviz)"/>
+    <arg name="replay_tof" value="$(eval not arg('synthetic_tof'))"/>
+  </include>
+
+  <group ns="offline_control">
+    <remap from="/mavros/state" to="mavros/state"/>
+    <remap from="/mavros/extended_state" to="mavros/extended_state"/>
+    <remap from="/mavros/imu/data" to="mavros/imu/data"/>
+    <remap from="/mavros/rc/in" to="mavros/rc/in"/>
+    <remap from="/mavros/battery" to="mavros/battery"/>
+    <remap from="/mavros/set_mode" to="mavros/set_mode"/>
+    <remap from="/mavros/cmd/arming" to="mavros/cmd/arming"/>
+    <remap from="/mavros/cmd/command" to="mavros/cmd/command"/>
+    <remap from="/mavros/setpoint_raw/attitude" to="attitude_target"/>
+    <remap from="/debugPx4ctrl" to="debug"/>
+    <remap from="/traj_start_trigger" to="traj_start_trigger"/>
+    <remap if="$(arg synthetic_tof)" from="/tof/front" to="tof/front"/>
+    <remap if="$(arg synthetic_tof)" from="/tof/rear" to="tof/rear"/>
+    <remap if="$(arg synthetic_tof)" from="/tof/left" to="tof/left"/>
+    <remap if="$(arg synthetic_tof)" from="/tof/right" to="tof/right"/>
+
+    <include file="$(find px4ctrl)/launch/run_with_fastlio.launch">
+      <arg name="start_ego" value="false"/>
+      <arg name="start_serial" value="false"/>
+      <arg name="odom_topic" value="/body_odometry"/>
+      <arg name="tof_enabled" value="$(arg tof_enabled)"/>
+    </include>
+    <node pkg="px4ctrl" type="offline_control_inputs.py" name="inputs" required="true" output="screen">
+      <param name="synthetic_tof" value="$(arg synthetic_tof)" type="bool"/>
+      <param name="auto_goal" value="$(arg auto_goal)" type="bool"/>
+      <param name="front_clearance" value="$(arg front_clearance)" type="double"/>
+      <param name="front_obstacle" value="$(arg front_obstacle)" type="double"/>
+      <param name="clear_duration" value="$(arg clear_duration)" type="double"/>
+    </node>
+  </group>
+</launch>
