@@ -7,6 +7,8 @@
        loop_backend:=true|false
        rate:=1.0
        delay:=3.0
+       viz_cloud_stride:=10
+       viz_cloud_hz:=3.0
 -->
 <launch>
   <arg name="bag_path" default="$(find fast_lio_global)/rosbags/mid360_reve_25deg_indoor_calib_air_20261130_200534.bag"/>
@@ -18,6 +20,9 @@
   <arg name="rate" default="1.0"/>
   <arg name="delay" default="3.0"/>
   <arg name="rviz" default="true"/>
+  <arg name="viz_cloud" default="$(arg rviz)"/>
+  <arg name="viz_cloud_stride" default="10"/>
+  <arg name="viz_cloud_hz" default="3.0"/>
 
   <param name="/use_sim_time" value="true"/>
 
@@ -41,6 +46,10 @@
   <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen" required="true"/>
   <node pkg="fast_lio_global" type="body_kinematics.py" name="body_kinematics" output="screen"/>
   <node if="$(arg loop_backend)" pkg="fast_lio_global" type="loop_backend.py" name="loop_backend" output="screen"/>
+  <node if="$(arg viz_cloud)" pkg="fast_lio_global" type="rviz_cloud_sample.py" name="rviz_cloud_sample" output="screen">
+    <param name="stride" value="$(arg viz_cloud_stride)" type="int"/>
+    <param name="max_hz" value="$(arg viz_cloud_hz)" type="double"/>
+  </node>
 
   <group if="$(arg rviz)">
     <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz"

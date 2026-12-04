@@ -26,6 +26,23 @@ roslaunch --sigint-timeout 45 test/integration/mid360_reve/record_alignment.laun
 
 通过标准是 bag 正常收尾，`rosbag info` 显示五个话题都有消息，采集覆盖静止与运动段。时间偏差和外参需要用录制结果离线验证。
 
+## 在开发板上查看建图
+
+`replay_rviz.launch` 的 **Current Scan** 和 **Registered Map** 使用独立显示话题
+`/visualization/cloud_registered`，默认每 10 个点显示 1 个，发布频率上限为 3 Hz。
+勾选 **Registered Map** 可累积展示，**Fixed Frame** 使用 `planning_map`。
+如果仍有卡顿，可把显示步长调到 20，频率上限调到 2 Hz，并将图层内的 **Decay Time** 调到 30 秒。
+
+```bash
+source devel/setup.bash
+roslaunch test/integration/mid360_reve/replay_rviz.launch \
+  bag_path:="$PWD/src/FAST_LIO_GLOBAL/rosbags/mid360_reve_tunnel_20261201_213601.bag" \
+  radar_frame:=mmwave_radar rate:=1.0 viz_cloud_stride:=20 viz_cloud_hz:=2.0
+```
+
+显示参数作用于 RViz 用的点云。建图和回环使用原来的点云输入，离线回放不打开 RViz 时可用
+`rviz:=false`，此时默认也关闭轻量显示话题。
+
 ## EGO-Planner 全局闭环与绝对航点回放
 
 在已编译的 ROS Noetic 工作区中使用隧道包，默认开启联合融合、回环后端和航点桥接。

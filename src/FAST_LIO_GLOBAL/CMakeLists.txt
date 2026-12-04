@@ -88,6 +88,7 @@ catkin_package(
 
 install(PROGRAMS
   scripts/body_kinematics.py
+  scripts/rviz_cloud_sample.py
   scripts/loop_backend.py
   scripts/global_goal_bridge.py
   scripts/global_localization.py

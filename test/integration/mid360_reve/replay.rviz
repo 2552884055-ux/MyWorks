@@ -82,8 +82,8 @@ Visualization Manager:
     - Alpha: 0.8500000238418579
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
-        Max Value: 2.7582201957702637
-        Min Value: -1.1151844263076782
+        Max Value: 18.063846588134766
+        Min Value: -0.24422520399093628
         Value: true
       Axis: Z
       Channel Name: intensity
@@ -91,7 +91,7 @@ Visualization Manager:
       Color: 255; 255; 255
       Color Transformer: AxisColor
       Decay Time: 120
-      Enabled: false
+      Enabled: true
       Invert Rainbow: false
       Max Color: 255; 255; 255
       Min Color: 0; 0; 0
@@ -102,11 +102,11 @@ Visualization Manager:
       Size (Pixels): 2
       Size (m): 0.029999999329447746
       Style: Points
-      Topic: /planning/cloud_registered
+      Topic: /visualization/cloud_registered
       Unreliable: false
       Use Fixed Frame: true
       Use rainbow: true
-      Value: false
+      Value: true
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
@@ -130,7 +130,7 @@ Visualization Manager:
       Size (Pixels): 3
       Size (m): 0.03999999910593033
       Style: Points
-      Topic: /planning/cloud_registered
+      Topic: /visualization/cloud_registered
       Unreliable: false
       Use Fixed Frame: true
       Use rainbow: false
@@ -192,7 +192,7 @@ Visualization Manager:
       Head Length: 0.10000000149011612
       Length: 0.10000000149011612
       Line Style: Billboards
-      Line Width: 0.06000000052154064
+      Line Width: 0.06000000238418579
       Name: PX4Ctrl / EGO Path (10Hz)
       Offset:
         X: 0
@@ -268,7 +268,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/Orbit
-      Distance: 4.204387664794922
+      Distance: 52.42216491699219
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -276,17 +276,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 0.04427266865968704
-        Y: -0.2666017413139343
-        Z: 0.705669641494751
+        X: 18.712825775146484
+        Y: 4.399992942810059
+        Z: -0.5942978858947754
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.3597971796989441
+      Pitch: 0.44979700446128845
       Target Frame: <Fixed Frame>
-      Yaw: 4.760002136230469
+      Yaw: 3.9650025367736816
     Saved: ~
 Window Geometry:
   Displays:

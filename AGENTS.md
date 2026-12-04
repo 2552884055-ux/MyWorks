@@ -17,3 +17,7 @@
 - 大陆国标简体宋体（已安装 `~/.local/share/fonts/NotoSerifCJKsc-Regular.otf`，严禁误用 `Noto Serif CJK JP`）+ Times New Roman/`Liberation Serif` + `stix` 数学字体，`axes.unicode_minus = False`。
 - 纯白背景、闭合细黑框、朝内刻度、浅灰细虚线网格；原版 FAST-LIO2 `#1B3B6F` 深蓝实线、本文算法 `#D94E28` 橙红虚线、参考/理论 `#1A1A1A` 黑实线；无 `suptitle`，A4 宽 `148 mm`，紧凑 `7.0 pt` 图例。
 - 同时导出 Cairo 矢量 PDF + SVG + 600 DPI PNG；保留无损 `raw_data.npz`，严禁平滑或删改原始实验数据。
+
+## 5. 图片输出位置与格式
+- 用户要求生成的图片统一保存到项目根目录的 `test/` 下，优先放在对应测试目录的 `figures/` 子目录。
+- 每张图片都需提供 SVG。可矢量绘制的图直接导出矢量 SVG。RViz 等栅格渲染图使用嵌入原图的 SVG，并说明其内容为栅格。
