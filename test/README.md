@@ -9,7 +9,6 @@
 | Mid-360、REVE 和纯 FAST-LIO 一键录包 | Mid-360、IWR6843AOP 和 ROS Noetic | [Mid-360 与 REVE 同步采集](integration/mid360_reve/README.md) |
 | EGO 轨迹进入 PX4Ctrl 并触发内置 ToF 限幅 | ROS Noetic、已编译的 PX4Ctrl、同步 rosbag | [离线控制联调](integration/mid360_reve/README.md#ego-与-px4ctrl-内置-tof-离线控制联调) |
 | 激光平移约束强度与退化方向 | ROS Noetic、已编译的 FAST-LIO、隧道与室内 rosbag | [几何退化量化报告](integration/mid360_reve/report/geometry_degeneracy/TEST_REPORT.md) |
-| 论文第三章与第六章七组实验 | ROS Noetic、已编译项目、Mid-360 / REVE 录包和既有归档 | [论文实验总索引](integration/mid360_reve/report/thesis_experiments/README.md) |
 
 ## 后续测试怎么归档
 
