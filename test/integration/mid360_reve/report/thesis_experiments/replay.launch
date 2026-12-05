@@ -1,0 +1,47 @@
+<!-- source devel/setup.bash
+     roslaunch test/integration/mid360_reve/report/thesis_experiments/replay.launch bag:="$PWD/src/FAST_LIO_GLOBAL/rosbags/mid360_reve_tunnel_20261201_213601.bag"
+-->
+<launch>
+  <arg name="bag"/>
+  <arg name="radar_en" default="true"/>
+  <arg name="frame" default="mmwave_radar"/>
+  <arg name="joint" default="true"/>
+  <arg name="delay_comp" default="true"/>
+  <arg name="covariance_scale" default="1.0"/>
+  <arg name="degen_ratio_hi" default="0.0"/>
+  <arg name="backend" default="false"/>
+  <arg name="timing" default="false"/>
+  <arg name="scan" default="$(arg backend)"/>
+  <arg name="rate" default="1.0"/>
+  <arg name="loop_profile" default="/tmp/myworks-thesis-loop-profile.jsonl"/>
+  <param name="/use_sim_time" value="true"/>
+  <rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml"/>
+  <param name="feature_extract_enable" value="false"/>
+  <param name="point_filter_num" value="3"/>
+  <param name="max_iteration" value="3"/>
+  <param name="filter_size_surf" value="0.5"/>
+  <param name="filter_size_map" value="0.5"/>
+  <param name="cube_side_length" value="1000"/>
+  <param name="pcd_save/pcd_save_en" value="false"/>
+  <param name="runtime_pos_log_enable" value="$(arg timing)"/>
+  <param name="publish/path_en" value="false"/>
+  <param name="publish/scan_publish_en" value="$(arg scan)"/>
+  <param name="publish/scan_bodyframe_pub_en" value="false"/>
+  <param name="publish/dense_publish_en" value="true"/>
+  <param name="radar/radar_en" value="$(arg radar_en)"/>
+  <param name="radar/joint_update_en" value="$(arg joint)"/>
+  <param name="radar/frame_id" value="$(arg frame)"/>
+  <param name="radar/delay_comp_en" value="$(arg delay_comp)"/>
+  <param name="radar/covariance_scale" value="$(arg covariance_scale)"/>
+  <param name="radar/degen_ratio_hi" value="$(arg degen_ratio_hi)"/>
+  <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen" required="true"/>
+  <group if="$(arg backend)">
+    <node pkg="fast_lio_global" type="body_kinematics.py" name="body_kinematics" output="screen"/>
+    <node pkg="fast_lio_global" type="loop_backend.py" name="loop_backend"
+          launch-prefix="python3 $(dirname)/profile_loop.py" output="screen" required="true">
+      <env name="THESIS_LOOP_PROFILE" value="$(arg loop_profile)"/>
+    </node>
+  </group>
+  <node pkg="rosbag" type="play" name="thesis_player" output="log"
+        args="--clock -d 6 -r $(arg rate) &quot;$(arg bag)&quot; --topics /livox/lidar /livox/imu /reve/velocity"/>
+</launch>

@@ -1,0 +1,48 @@
+{
+  "ray": {
+    "off": {
+      "frames": 190,
+      "median_voxels": 3277.5,
+      "max_voxels": 8966,
+      "snapshot_time_s": 130.07865452766418,
+      "snapshot_voxels": 3227,
+      "snapshot_commands": 800,
+      "spline_messages": 22
+    },
+    "on": {
+      "frames": 184,
+      "median_voxels": 2068.0,
+      "max_voxels": 3582,
+      "snapshot_time_s": 129.88698863983154,
+      "snapshot_voxels": 2080,
+      "snapshot_commands": 801,
+      "spline_messages": 15
+    }
+  },
+  "sweep": {
+    "samples": 249,
+    "max_abs_error_mps": {
+      "front": 0.0,
+      "rear": 0.0,
+      "left": 0.0,
+      "right": 0.0
+    },
+    "min_range_m": 0.10000000149011612,
+    "max_range_m": 2.0
+  },
+  "control": {
+    "ego_samples": 718,
+    "controller_samples": 2452,
+    "attitude_samples": 2452,
+    "near_obstacle_latency_ms": 10.06937026977539,
+    "dropout_to_zero_ms": 201.3552188873291,
+    "block_start_stamp_s": 1796132184.9027178,
+    "last_range_stamp_s": 1796132187.1714387,
+    "near_zero_stamp_s": 1796132184.9127872,
+    "timeout_zero_stamp_s": 1796132187.372794,
+    "pre_block_speed_mps": 0.11845969210203311,
+    "pre_dropout_speed_mps": 0.3,
+    "zero_threshold_mps": 0.005,
+    "zero_hold_ms": 50
+  }
+}
