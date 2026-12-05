@@ -1,0 +1,32 @@
+{
+  "experiment": "exp06_loop_rep105",
+  "dataset": "mid360_reve_tunnel_20261201_213601.bag",
+  "open_loop_3d_closure_m": 2.197485713619407,
+  "global_online_3d_closure_m": 0.2306754572127229,
+  "global_graph_3d_closure_m": 0.2306754572127229,
+  "closure_reduction_pct": 89.50275509037168,
+  "n_keyframes": 79,
+  "n_loop_closures": 2,
+  "loop_events": [
+    {
+      "from": 0,
+      "to": 77,
+      "overlap": 0.681,
+      "rmse_m": 0.172,
+      "correction_m": 1.944
+    },
+    {
+      "from": 0,
+      "to": 78,
+      "overlap": 0.773,
+      "rmse_m": 0.163,
+      "correction_m": 1.963
+    }
+  ],
+  "pose_graph_opt_mean_ms": 3.457215498201549,
+  "pose_graph_opt_max_ms": 3.589047002606094,
+  "max_global_jump_t_rel_s": 152.30137658119202,
+  "max_global_jump_m": 1.942974752058605,
+  "local_max_pos_inc_at_jump_mm": 7.88792011121443,
+  "local_max_vel_inc_at_jump_mmps": 21.369110146900535
+}

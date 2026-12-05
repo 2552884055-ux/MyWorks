@@ -1,0 +1,131 @@
+{
+  "experiment": "exp05_ablation",
+  "tunnel_ablation": [
+    {
+      "dist_m": 201.185755217778,
+      "closure_3d_m": 90.69610893898889,
+      "rel_drift_pct": 45.08078061531388,
+      "outbound_vel_bias_mps": -0.7514202239412444,
+      "return_vel_bias_mps": -1.0796790093487219,
+      "chi2_total": 0,
+      "chi2_accepted": 0,
+      "chi2_pass_rate_pct": null,
+      "huber_count": null,
+      "median_nis": null,
+      "label": "① 原版纯 FAST-LIO2",
+      "short": "纯 LIO",
+      "source": "fresh_replay"
+    },
+    {
+      "label": "② Pre-ICP 预更新（历史记录）",
+      "short": "Pre-ICP",
+      "source": "documented_CODEX_HANDOFF",
+      "dist_m": null,
+      "closure_3d_m": 44.7,
+      "rel_drift_pct": 26.23,
+      "outbound_vel_bias_mps": null,
+      "return_vel_bias_mps": null,
+      "chi2_total": null,
+      "chi2_accepted": null,
+      "chi2_pass_rate_pct": null,
+      "huber_count": null,
+      "median_nis": null
+    },
+    {
+      "dist_m": 170.17292576422142,
+      "closure_3d_m": 2.0395408120951615,
+      "rel_drift_pct": 1.1985107518930438,
+      "outbound_vel_bias_mps": 0.015449644429402021,
+      "return_vel_bias_mps": -0.08210872828852615,
+      "chi2_total": 1288,
+      "chi2_accepted": 1180,
+      "chi2_pass_rate_pct": 91.61490683229813,
+      "huber_count": 2,
+      "median_nis": 4.64762011793742,
+      "label": "③ 协方差误缩 (cov_scale=0.5)",
+      "short": "cov=0.5",
+      "source": "fresh_replay"
+    },
+    {
+      "dist_m": 174.5648394368616,
+      "closure_3d_m": 6.778755254411501,
+      "rel_drift_pct": 3.88323059573707,
+      "outbound_vel_bias_mps": 0.022149664315714464,
+      "return_vel_bias_mps": -0.19992468240490976,
+      "chi2_total": 1288,
+      "chi2_accepted": 1207,
+      "chi2_pass_rate_pct": 93.7111801242236,
+      "huber_count": 0,
+      "median_nis": 4.32751529422939,
+      "label": "④ 特征值硬投影 (degen_hi=0.35)",
+      "short": "硬投影",
+      "source": "fresh_replay"
+    },
+    {
+      "dist_m": 174.98886418315064,
+      "closure_3d_m": 7.073524929815769,
+      "rel_drift_pct": 4.042271468436027,
+      "outbound_vel_bias_mps": 0.017629001936626542,
+      "return_vel_bias_mps": -0.21456090869271743,
+      "chi2_total": 1288,
+      "chi2_accepted": 1199,
+      "chi2_pass_rate_pct": 93.09006211180125,
+      "huber_count": 2,
+      "median_nis": 4.841393144362614,
+      "label": "⑤ 序贯更新 (joint=false)",
+      "short": "序贯更新",
+      "source": "fresh_replay"
+    },
+    {
+      "dist_m": 170.45530586199664,
+      "closure_3d_m": 2.197485713619407,
+      "rel_drift_pct": 1.2891858675250196,
+      "outbound_vel_bias_mps": 0.01789325631567083,
+      "return_vel_bias_mps": -0.08493770267303571,
+      "chi2_total": 1288,
+      "chi2_accepted": 1229,
+      "chi2_pass_rate_pct": 95.41925465838509,
+      "huber_count": 0,
+      "median_nis": 2.9218520543711177,
+      "label": "⑥ 本文完整联合 IESKF",
+      "short": "联合 IESKF",
+      "source": "fresh_replay"
+    }
+  ],
+  "delay_comp_ablation": {
+    "165214": {
+      "label": "165214 室内高动态",
+      "delay_off": {
+        "total": 461,
+        "accepted": 461,
+        "pass_rate_pct": 100.0,
+        "median_nis": 1.1030815739386197,
+        "p95_nis": 4.327522274141206
+      },
+      "delay_on": {
+        "total": 461,
+        "accepted": 461,
+        "pass_rate_pct": 100.0,
+        "median_nis": 0.7693303778170908,
+        "p95_nis": 3.667402079842638
+      }
+    },
+    "200534": {
+      "label": "200534 室内空中",
+      "delay_off": {
+        "total": 519,
+        "accepted": 519,
+        "pass_rate_pct": 100.0,
+        "median_nis": 0.7613518519765202,
+        "p95_nis": 2.5855479376236894
+      },
+      "delay_on": {
+        "total": 519,
+        "accepted": 519,
+        "pass_rate_pct": 100.0,
+        "median_nis": 0.6160823949335477,
+        "p95_nis": 2.414232906292063
+      }
+    }
+  }
+}

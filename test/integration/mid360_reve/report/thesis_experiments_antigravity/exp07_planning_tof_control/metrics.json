@@ -1,0 +1,38 @@
+{
+  "experiment": "exp07_planning_tof_control",
+  "subtest_71_ray_clearing": {
+    "total_occ_voxels_off": 1565,
+    "total_occ_voxels_on": 1501,
+    "corridor_ghost_voxels_off": 227,
+    "corridor_ghost_voxels_on": 195,
+    "ghost_voxel_clear_rate_pct": 14.09691629955947,
+    "traj_points_off": 9,
+    "traj_points_on": 9
+  },
+  "subtest_72_tof_sweep": {
+    "note": "No physical ToF serial board attached; drove real tof_velocity_guard/velocity_limiter_node with synthetic continuous 2.0->0.1 m approach sweep.",
+    "stop_distance_m": 0.35,
+    "slow_distance_m": 0.9,
+    "max_horizontal_speed_mps": 0.3,
+    "max_deviation_mps_by_dir": {
+      "front": 1.3004649856984685e-08,
+      "rear": 1.3004649856984685e-08,
+      "left": 1.3004649856984685e-08,
+      "right": 1.3004649856984685e-08
+    },
+    "overall_max_deviation_mps": 1.3004649856984685e-08
+  },
+  "subtest_73_offline_control_pipeline": {
+    "launch": "test/integration/mid360_reve/replay_ego_control.launch",
+    "n_position_cmd": 2512,
+    "n_debug_frames": 4080,
+    "n_attitude_target_frames": 4080,
+    "blocked_start_t_s": 23.902716398239136,
+    "tof_dropout_t_s": 43.82581925392151,
+    "near_obstacle_response_latency_ms": 0.0,
+    "timeout_auto_zero_response_ms": 201.66492462158203,
+    "peak_ego_raw_speed_mps": 0.26472309662357657,
+    "peak_limited_speed_mps": 0.3000000000000001,
+    "peak_limited_accel_mps2": 0.6000000000000001
+  }
+}

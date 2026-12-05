@@ -1,0 +1,41 @@
+{
+  "experiment": "exp02_reve_accuracy",
+  "dataset": "mid360_reve_25deg_indoor_calib_air_20261130_200534.bag",
+  "note_174302": "Raw bag 174302 not stored on disk; evaluated on 200534 lossless data & bag.",
+  "n_reve_samples_evaluated": 759,
+  "time_offset_calibrated_ms": -112.0,
+  "time_offset_scan_best_ms": -106.0,
+  "time_offset_scan_best_rmse_3d_mmps": 54.60689767284323,
+  "calibrated_axis_rmse_mmps": [
+    26.65870515436628,
+    37.13848934563794,
+    29.965983434259734
+  ],
+  "calibrated_3d_rmse_mmps": 54.66181587329336,
+  "uncalibrated_axis_rmse_mmps": [
+    33.37452157481127,
+    41.10256462747363,
+    34.44743292341891
+  ],
+  "uncalibrated_3d_rmse_mmps": 63.16569594579509,
+  "rmse_reduction_pct": 13.462813866246703,
+  "static_segment_s": [
+    1.0,
+    13.0
+  ],
+  "static_samples": 120,
+  "static_mean_mmps": [
+    0.022827833214168137,
+    -0.27599967770112843,
+    -0.24104824946956482
+  ],
+  "static_std_mmps": [
+    0.13866839465017772,
+    1.6644235722497842,
+    2.444254473236639
+  ],
+  "causal_match_rate_before_pct": 0.0,
+  "causal_match_rate_after_pct": 0.13157894736842105,
+  "scan_causal_010s_before_pct": 0.0,
+  "scan_causal_010s_after_pct": 0.13157894736842105
+}
