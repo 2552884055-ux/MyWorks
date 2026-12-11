@@ -20,15 +20,28 @@
     }
   },
   "sweep": {
-    "samples": 249,
+    "samples": 241,
     "max_abs_error_mps": {
-      "front": 0.0,
-      "rear": 0.0,
-      "left": 0.0,
-      "right": 0.0
+      "front": 1.1102230246251565e-16,
+      "rear": 2.7755575615628914e-17,
+      "left": 1.3877787807814457e-17,
+      "right": 2.7755575615628914e-17
     },
     "min_range_m": 0.10000000149011612,
-    "max_range_m": 2.0
+    "max_range_m": 2.0,
+    "max_measured_limit_mps": 0.9022530945188416,
+    "parameters": {
+      "max_horizontal_speed": 2.0,
+      "stop_distance": 0.35,
+      "range_timeout": 0.2,
+      "braking_deceleration": 0.3,
+      "braking_delay": 0.3,
+      "max_horizontal_acceleration": 0.6
+    },
+    "effective_braking_deceleration_mps2": 0.3,
+    "min_sample_age_s": 0.025,
+    "max_sample_age_s": 0.06,
+    "plotted_sample_age_s": 0.04
   },
   "control": {
     "ego_samples": 718,

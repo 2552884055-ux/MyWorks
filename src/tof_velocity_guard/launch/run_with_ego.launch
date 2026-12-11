@@ -9,10 +9,13 @@
   <arg name="output_topic" default="/tof/limited_velocity" />
   <arg name="acceleration_topic" default="/tof/limited_acceleration" />
   <arg name="stop_distance" default="0.35" />
+  <!-- Legacy argument retained for existing launch callers. -->
   <arg name="slow_distance" default="0.9" />
-  <arg name="max_horizontal_speed" default="0.3" />
+  <arg name="max_horizontal_speed" default="2.0" />
   <arg name="max_vertical_speed" default="0.0" />
   <arg name="max_horizontal_acceleration" default="0.6" />
+  <arg name="braking_deceleration" default="0.30" />
+  <arg name="braking_delay" default="0.30" />
   <arg name="position_gain" default="0.8" />
   <arg name="velocity_gain" default="2.0" />
   <arg name="range_timeout" default="0.2" />
@@ -43,9 +46,12 @@
     <arg name="position_gain" value="$(arg position_gain)" />
     <arg name="velocity_gain" value="$(arg velocity_gain)" />
     <arg name="max_horizontal_acceleration" value="$(arg max_horizontal_acceleration)" />
+    <arg name="braking_deceleration" value="$(arg braking_deceleration)" />
+    <arg name="braking_delay" value="$(arg braking_delay)" />
     <arg name="body_frame" value="base_link" />
     <arg name="stop_distance" value="$(arg stop_distance)" />
-    <arg name="slow_distance" value="$(arg slow_distance)" />
+    <!-- Legacy argument retained for existing launch callers. -->
+  <arg name="slow_distance" value="$(arg slow_distance)" />
     <arg name="max_horizontal_speed" value="$(arg max_horizontal_speed)" />
     <arg name="max_vertical_speed" value="$(arg max_vertical_speed)" />
     <arg name="range_timeout" value="$(arg range_timeout)" />

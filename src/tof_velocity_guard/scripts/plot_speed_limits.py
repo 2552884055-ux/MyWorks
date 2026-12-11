@@ -3,7 +3,7 @@
 
 import argparse
 from collections import deque
-from math import isfinite
+from math import hypot, isfinite, sqrt
 from pathlib import Path
 from threading import Lock
 import time
@@ -39,11 +39,20 @@ def main():
 
     subscriber = rospy.Subscriber(topic, Float64MultiArray, receive, queue_size=1)
     parent = topic.rsplit("/", 1)[0]
-    max_speed = rospy.get_param(parent + "/max_horizontal_speed", 0.3)
+    max_speed = rospy.get_param(parent + "/max_horizontal_speed", 2.0)
     if distance_mode:
         stop = rospy.get_param(parent + "/stop_distance", .35)
-        slow = rospy.get_param(parent + "/slow_distance", .9)
-        max_distance = max(rospy.get_param("/tof/max_range", 2.0), slow)
+        acceleration = rospy.get_param(parent + "/max_horizontal_acceleration", .6)
+        deceleration = min(rospy.get_param(parent + "/braking_deceleration", .3), acceleration / sqrt(2))
+        delay_speed = deceleration * rospy.get_param(parent + "/braking_delay", .3)
+        max_distance = max(rospy.get_param("/tof/max_range", 2.0), stop)
+        distances = [max_distance * i / 200 for i in range(201)]
+        reference = []
+        for distance in distances:
+            braking_term = 2 * deceleration * (distance - stop)
+            speed = (braking_term / (hypot(delay_speed, sqrt(braking_term)) + delay_speed)
+                     if braking_term > 0 else 0)
+            reference.append(min(max_speed, speed))
 
     figure, axes = plt.subplots(2, 2, sharex=True, sharey=True, figsize=(10, 5.8))
     title = "ToF · Speed limit vs distance" if distance_mode else "ToF · Live directional speed limits"
@@ -63,7 +72,7 @@ def main():
         axis.spines["top"].set_visible(False)
         axis.spines["right"].set_visible(False)
         if distance_mode:
-            axis.plot([0, stop, slow, max_distance], [0, 0, max_speed, max_speed],
+            axis.plot(distances, reference,
                       color="#778495", linestyle="--", linewidth=1.2, alpha=.65)
             line, = axis.plot([], [], ".", color=color, markersize=4, alpha=.35)
             latest, = axis.plot([], [], "o", color=color, markersize=7, zorder=4)
@@ -88,7 +97,7 @@ def main():
         fresh = bool(points) and now - points[-1][0] < .5
         if fresh and first_sample is None:
             first_sample = points[0][0]
-        live_label = "● Measured samples   ·   Dashed: configured limit" if distance_mode else "● Live ROS data"
+        live_label = "● Measured samples   ·   Dashed: zero-age braking envelope" if distance_mode else "● Live ROS data"
         status.set_text(live_label if fresh else "Waiting for fresh ROS data")
         for i, (line, readout) in enumerate(zip(lines, readouts)):
             if distance_mode:

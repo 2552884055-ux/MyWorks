@@ -41,8 +41,7 @@ class VelocityLimiter {
   VelocityLimiter(ros::NodeHandle& nh, ros::NodeHandle& params)
       : body_frame_(params.param<std::string>("body_frame", "base_link")),
         stop_distance_(params.param("stop_distance", 0.35)),
-        slow_distance_(params.param("slow_distance", 0.9)),
-        max_horizontal_(params.param("max_horizontal_speed", 0.3)),
+        max_horizontal_(params.param("max_horizontal_speed", 2.0)),
         max_vertical_(params.param("max_vertical_speed", 0.0)),
         range_timeout_(params.param("range_timeout", 0.2)),
         command_timeout_(params.param("command_timeout", 0.2)),
@@ -52,19 +51,23 @@ class VelocityLimiter {
         position_gain_(params.param("position_gain", 0.8)),
         velocity_gain_(params.param("velocity_gain", 2.0)),
         max_acceleration_(params.param("max_horizontal_acceleration", 0.6)),
+        braking_deceleration_(params.param("braking_deceleration", 0.30)),
+        braking_delay_(params.param("braking_delay", 0.30)),
         tf_listener_(tf_buffer_) {
-    const std::array<double, 11> numeric{{stop_distance_, slow_distance_, max_horizontal_,
+    const std::array<double, 12> numeric{{stop_distance_, max_horizontal_,
         max_vertical_, range_timeout_, command_timeout_, tf_timeout_, odometry_timeout_,
-        position_gain_, velocity_gain_, max_acceleration_}};
+        position_gain_, velocity_gain_, max_acceleration_, braking_deceleration_, braking_delay_}};
     if (!std::all_of(numeric.begin(), numeric.end(), [](double value) { return std::isfinite(value); }) ||
-        stop_distance_ <= 0.0 || slow_distance_ <= stop_distance_ ||
+        stop_distance_ <= 0.0 ||
         max_horizontal_ < 0.0 || max_vertical_ < 0.0 ||
         range_timeout_ <= 0.0 || command_timeout_ <= 0.0 || tf_timeout_ <= 0.0 ||
         odometry_timeout_ <= 0.0 || position_gain_ < 0.0 || velocity_gain_ <= 0.0 ||
-        max_acceleration_ < 0.0 ||
+        max_acceleration_ <= 0.0 || braking_deceleration_ <= 0.0 || braking_delay_ < 0.0 ||
         body_frame_.empty() || body_frame_.front() == '/') {
       throw std::invalid_argument("Invalid velocity limiter distances, speeds, timeouts or body_frame");
     }
+
+    braking_deceleration_ = std::min(braking_deceleration_, max_acceleration_ / std::sqrt(2.0));
 
     const auto input = params.param<std::string>("input_topic", "/position_cmd");
     const auto output = params.param<std::string>("output_topic", "/tof/limited_velocity");
@@ -181,7 +184,12 @@ class VelocityLimiter {
 #endif
 
   double towardLimit(const sensor_msgs::Range::ConstPtr& measurement, const ros::Time& now) const {
-    return allowedSpeed(measurement, now, range_timeout_, stop_distance_, slow_distance_, max_horizontal_);
+    if (!isValidRange(measurement, now, range_timeout_) || measurement->range <= stop_distance_) {
+      return 0.0;
+    }
+    const double available_distance = measurement->range - stop_distance_;
+    const double delay = braking_delay_ + (now - measurement->header.stamp).toSec();
+    return std::min(max_horizontal_, brakingSpeed(available_distance, braking_deceleration_, delay));
   }
 
   bool trackingState(const ros::Time& now, const tf2::Quaternion& rotation, tf2::Vector3& velocity,
@@ -235,10 +243,11 @@ class VelocityLimiter {
   }
 
   std::string body_frame_;
-  double stop_distance_, slow_distance_, max_horizontal_, max_vertical_;
+  double stop_distance_, max_horizontal_, max_vertical_;
   double range_timeout_, command_timeout_, tf_timeout_;
   std::string odometry_topic_;
   double odometry_timeout_, position_gain_, velocity_gain_, max_acceleration_;
+  double braking_deceleration_, braking_delay_;
   tf2_ros::Buffer tf_buffer_;
   tf2_ros::TransformListener tf_listener_;
   ros::Publisher publisher_, acceleration_pub_, speed_limits_pub_, range_speed_pub_;

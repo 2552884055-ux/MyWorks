@@ -4,8 +4,9 @@
   <arg name="output_topic" default="/tof/limited_velocity" />
   <arg name="body_frame" default="base_link" />
   <arg name="stop_distance" default="0.35" />
+  <!-- Legacy argument retained for existing launch callers. -->
   <arg name="slow_distance" default="0.9" />
-  <arg name="max_horizontal_speed" default="0.3" />
+  <arg name="max_horizontal_speed" default="2.0" />
   <arg name="max_vertical_speed" default="0.0" />
   <arg name="range_timeout" default="0.2" />
   <arg name="command_timeout" default="0.2" />
@@ -15,6 +16,8 @@
   <arg name="position_gain" default="0.8" />
   <arg name="velocity_gain" default="2.0" />
   <arg name="max_horizontal_acceleration" default="0.6" />
+  <arg name="braking_deceleration" default="0.30" />
+  <arg name="braking_delay" default="0.30" />
   <arg name="acceleration_topic" default="/tof/limited_acceleration" />
 
   <node pkg="tof_velocity_guard" type="velocity_limiter_node" name="tof_velocity_limiter" output="screen">
@@ -23,7 +26,6 @@
     <param name="output_topic" type="str" value="$(arg output_topic)" />
     <param name="body_frame" type="str" value="$(arg body_frame)" />
     <param name="stop_distance" type="double" value="$(arg stop_distance)" />
-    <param name="slow_distance" type="double" value="$(arg slow_distance)" />
     <param name="max_horizontal_speed" type="double" value="$(arg max_horizontal_speed)" />
     <param name="max_vertical_speed" type="double" value="$(arg max_vertical_speed)" />
     <param name="range_timeout" type="double" value="$(arg range_timeout)" />
@@ -34,6 +36,8 @@
     <param name="position_gain" type="double" value="$(arg position_gain)" />
     <param name="velocity_gain" type="double" value="$(arg velocity_gain)" />
     <param name="max_horizontal_acceleration" type="double" value="$(arg max_horizontal_acceleration)" />
+    <param name="braking_deceleration" type="double" value="$(arg braking_deceleration)" />
+    <param name="braking_delay" type="double" value="$(arg braking_delay)" />
     <param name="acceleration_topic" type="str" value="$(arg acceleration_topic)" />
   </node>
 </launch>

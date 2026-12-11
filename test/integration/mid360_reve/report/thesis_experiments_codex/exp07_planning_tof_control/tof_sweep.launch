@@ -6,5 +6,8 @@
   <include file="$(find tof_velocity_guard)/launch/velocity_limiter.launch">
     <arg name="input_type" value="twist_stamped"/>
     <arg name="input_topic" value="/thesis/tof_cmd"/>
+    <arg name="max_horizontal_speed" value="2.0"/>
+    <arg name="braking_deceleration" value="0.30"/>
+    <arg name="braking_delay" value="0.30"/>
   </include>
 </launch>

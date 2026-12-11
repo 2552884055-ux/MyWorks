@@ -1,4 +1,5 @@
 """Archive the occupancy, directional limiter and offline controller recordings."""
+import argparse
 import rosbag
 import rospy
 from nav_msgs.msg import Path as PathMessage
@@ -61,27 +62,65 @@ def ray_comparison():
 
 
 def sweep():
-    rows = np.load(LOG/"tof-sweep/sweep.npy")
+    source = LOG / "tof-sweep-braking"
+    rows = np.load(source / "sweep.npy")
+    config = json.loads((source / "parameters.json").read_text())
+    stop = config["stop_distance"]
+    cruise = config["max_horizontal_speed"]
+    deceleration = min(config["braking_deceleration"],
+                       config["max_horizontal_acceleration"] / np.sqrt(2.0))
+    delay = config["braking_delay"]
+    if rows.shape != (241, 13) or not np.isfinite(rows).all():
+        raise ValueError("Invalid or incomplete timestamped sweep")
+    distances, limits, ages = rows[:, 1:9:2], rows[:, 2:9:2], rows[:, 9:]
+    if (not np.allclose(distances[[0, -1]], [[2.0], [0.1]]) or
+            np.any(ages < 0) or np.any(ages > config["range_timeout"])):
+        raise ValueError("Unexpected measurement endpoints or frame ages")
+
+    def theory(distance, age):
+        clearance = np.maximum(distance - stop, 0.0)
+        delay_speed = deceleration * (delay + age)
+        numerator = 2.0 * deceleration * clearance
+        denominator = np.hypot(delay_speed, np.sqrt(numerator)) + delay_speed
+        speed = np.divide(numerator, denominator, out=np.zeros_like(numerator), where=denominator > 0)
+        return np.minimum(cruise, speed)
+
+    expected = theory(distances, ages)
+    errors = {name: float(error) for name, error in zip(NAMES, np.max(abs(limits - expected), axis=0))}
     arrays["standalone_tof_sweep"] = rows
-    csv_out(DIR/"tof_sweep_per_frame.csv",["stamp_s"] +
-            [k for n in NAMES for k in (n+"_range_m",n+"_limit_mps")],rows)
-    fig, axes = layout(2,2,height=3.6,sharex=True,sharey=True)
-    x = np.linspace(.1,2,200)
-    def theory(d):
-        return .3*np.clip((d-.35)/(.9-.35),0,1)
-    errors = {}
-    for i, ax in enumerate(axes.flat):
-        d, y = rows[:,2*i+1:2*i+3].T
-        ax.plot(x,theory(x),color=REF["color"],lw=.9,label="理论")
-        ax.scatter(d,y,s=4,edgecolors=METHOD["color"],facecolors="none",linewidths=.5,label="节点输出")
-        ax.set(title=ZH[i],ylabel="速度上限 (m/s)" if i%2==0 else "",
-               xlabel="距离 (m)" if i>=2 else "",xlim=(.06,2.04),ylim=(-.02,.34))
-        if i==0:
-            ax.legend()
-        errors[NAMES[i]] = float(np.nanmax(abs(y-theory(d))))
-    finish(fig,DIR,"02_tof_distance_speed_limit")
-    return dict(samples=len(rows),max_abs_error_mps=errors,min_range_m=float(np.nanmin(rows[:,1::2])),
-                max_range_m=float(np.nanmax(rows[:,1::2])))
+    arrays["standalone_tof_sweep_theory"] = expected
+    csv_out(DIR / "tof_sweep_per_frame.csv", ["stamp_s"] +
+            [key for name in NAMES for key in (name + "_range_m", name + "_limit_mps")] +
+            [name + "_age_s" for name in NAMES] + [name + "_theory_mps" for name in NAMES],
+            np.column_stack((rows, expected)))
+
+    median_age = float(np.median(ages))
+    fig, ax = layout(1, height=3.65)
+    x = np.linspace(.1, 2.05, 450)
+    ax.plot(x, theory(x, median_age), color="#1A1A1A", linewidth=1.25,
+            label=f"理论包络（帧龄 {median_age*1000:.1f} ms）")
+    ax.axvline(stop, color="#555555", linestyle="--", linewidth=.8)
+    ax.axhline(cruise, color="#777777", linestyle="--", linewidth=.8)
+    ax.text(stop + .03, 1.58, rf"停止距离 $d_{{\mathrm{{stop}}}}={stop:.2f}$ m", fontsize=8)
+    ax.text(1.99, cruise - .06, rf"巡航上限 $v_{{\max}}={cruise:.2f}$ m/s",
+            ha="right", va="top", fontsize=8)
+    styles = (("#1B3B6F", "o"), ("#D94E28", "s"), ("#28715C", "^"), ("#73509B", "D"))
+    for i, (name, label, (color, marker)) in enumerate(zip(NAMES, ZH, styles)):
+        ix = slice(i, None, 7)
+        ax.scatter(distances[ix, i], limits[ix, i], s=13, marker=marker,
+                   edgecolors=color, facecolors="none", linewidths=.8, zorder=4,
+                   label=f"{label}向 · 最大偏差 {errors[name]:.6f} m/s")
+    ax.set(xlabel="ToF 测距距离 (m)", ylabel="允许水平速度上限 (m/s)",
+           xlim=(.10, 2.05), ylim=(0, 1.08 * cruise))
+    ax.set_xticks([.10, .35, .60, .85, 1.10, 1.35, 1.60, 1.85, 2.05])
+    ax.legend(loc="lower right", framealpha=1, fontsize=8)
+    finish(fig, DIR, "02_tof_distance_speed_limit", dpi=300)
+    return dict(samples=len(rows), max_abs_error_mps=errors,
+                min_range_m=float(distances.min()), max_range_m=float(distances.max()),
+                max_measured_limit_mps=float(limits.max()), parameters=config,
+                effective_braking_deceleration_mps2=float(deceleration),
+                min_sample_age_s=float(ages.min()), max_sample_age_s=float(ages.max()),
+                plotted_sample_age_s=median_age)
 
 
 def first_zero(t, speed, start, end):
@@ -194,7 +233,28 @@ def control():
                 zero_threshold_mps=.005,zero_hold_ms=50)
 
 
-if __name__=="__main__":
-    results = dict(ray=ray_comparison(),sweep=sweep(),control=control())
-    metrics(DIR,results)
-    raw(DIR,**arrays)
+def update_sweep_summary(result):
+    destination = DIR / "SUMMARY.md"
+    summary = destination.read_text()
+    error = " / ".join(f"{result['max_abs_error_mps'][name]:.6f}" for name in NAMES)
+    summary = re.sub(r"^\| 四向限幅 \|.*$", f"| 四向限幅 | 前、后、左、右与理论制动包络最大偏差 (m/s) | {error} |",
+                     summary, count=1, flags=re.MULTILINE)
+    destination.write_text(summary)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sweep", action="store_true", help="Update the sweep artifacts only.")
+    args = parser.parse_args()
+    sweep_result = sweep()
+    if args.sweep:
+        results = json.loads((DIR / "metrics.json").read_text())
+        results["sweep"] = sweep_result
+        with np.load(DIR / "raw_data.npz") as archive:
+            previous = {key: archive[key] for key in archive.files if key not in arrays}
+        raw(DIR, **previous, **arrays)
+    else:
+        results = dict(ray=ray_comparison(), sweep=sweep_result, control=control())
+        raw(DIR, **arrays)
+    metrics(DIR, results)
+    update_sweep_summary(sweep_result)

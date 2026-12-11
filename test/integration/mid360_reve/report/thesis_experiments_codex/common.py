@@ -42,14 +42,14 @@ def raw(directory, **arrays):
     np.savez_compressed(directory/"raw_data.npz", **arrays)
 
 
-def finish(fig, directory, stem):
+def finish(fig, directory, stem, *, dpi=600):
     figure = directory/"figures"
     figure.mkdir(exist_ok=True)
     for ax in fig.axes:
         format_axes(ax)
     fig.tight_layout(pad=.9)
     with plt.rc_context({"savefig.bbox":None}):
-        fig.savefig(figure/(stem+".png"),dpi=600)
+        fig.savefig(figure/(stem+".png"),dpi=dpi)
         fig.savefig(figure/(stem+".svg"))
     canvas = fig.canvas
     with (figure/(stem+".pdf")).open("wb") as out:

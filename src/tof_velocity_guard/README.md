@@ -72,7 +72,7 @@ EGO 将 `camera_init` 坐标系下的跟踪指令发到 `/position_cmd`。限幅
 - `/tof/limited_velocity` 使用 `geometry_msgs/TwistStamped`。
 - `/tof/limited_acceleration` 使用 `geometry_msgs/AccelStamped`，只提供水平分量。
 - 两条输出都使用 `body` 坐标系，同一轮计算共享时间戳。里程计、规划指令或所需 TF 失效时，两个输出归零。
-- 水平速度和加速度上限分别通过 `max_horizontal_speed` 和 `max_horizontal_acceleration` 调整，默认分别为 `0.3 m/s` 和 `0.6 m/s²`。位置和速度反馈增益分别通过 `position_gain` 和 `velocity_gain` 调整。
+- 水平速度和加速度上限分别通过 `max_horizontal_speed` 和 `max_horizontal_acceleration` 调整，默认分别为 `2.0 m/s` 和 `0.6 m/s²`。位置和速度反馈增益分别通过 `position_gain` 和 `velocity_gain` 调整。
 
 飞控桥接接收限幅结果后，限幅才会作用到执行端。速度模式可使用限幅后的速度目标。若下游接收加速度指令，可使用限幅后的加速度。该值已经包含 ROS 侧的速度反馈，接入时需明确速度环由哪一级闭合。EGO 原始位置已用于 ROS 侧的位置反馈。
 
@@ -111,7 +111,7 @@ rosrun tof_velocity_guard plot_speed_limits.py
 
 如果限幅节点在命名空间内，使用 `--topic` 指定完整的 `directional_speed_limits` 话题。
 
-用 `rosrun tof_velocity_guard plot_speed_limits.py --against-distance` 可改用测距作横轴。此模式订阅 `~directional_range_speed`，每组发布前、后、左、右四对 `[距离(m), 上限(m/s)]`；无效距离为 `NaN`，不会绘成有效测距点。虚线是按限幅参数画的参考，实点是最近 15 秒的实测样本。
+用 `rosrun tof_velocity_guard plot_speed_limits.py --against-distance` 可改用测距作横轴。此模式订阅 `~directional_range_speed`，每组发布前、后、左、右四对 `[距离(m), 上限(m/s)]`；无效距离为 `NaN`，不会绘成有效测距点。虚线是帧龄为零时的制动包络，实点是最近 15 秒的节点输出，包含测距帧龄。
 
 先启动测距节点，再启动限幅节点。EGO-Planner 的 `PositionCommand` 需要在编译时找到 `quadrotor_msgs`。如果它在另一个工作区，先编译该工作区，再用下面的命令构建本包。把示例中的路径改为实际包含 `quadrotor_msgsConfig.cmake` 的目录。
 
@@ -129,14 +129,15 @@ roslaunch tof_velocity_guard velocity_limiter.launch
 
 - 默认订阅 `/position_cmd`（`quadrotor_msgs/PositionCommand`），读取就绪轨迹的 `velocity` 字段。可用 `input_topic:=...` 更换话题。已有 `geometry_msgs/TwistStamped` 速度指令时，可设置 `input_type:=twist_stamped`。
 - 指令有坐标系和时间戳才会使用。节点用最新 TF 将速度旋转到 `body_frame`（默认 `body`）；如果指令已经在该坐标系下，则直接使用。EGO-Planner 默认用 `world`，需提供实际的 `world` 到机体系的 TF。
-- 机体系 `+X` 为前、`-X` 为后、`+Y` 为左、`-Y` 为右，四个测距探头应与这些方向对应。从 `stop_distance` 到 `slow_distance` 线性增加各方向允许速度。小于等于停止距离，或该方向测距缺失、超时、读取失败或超量程时，朝该方向的速度为零。
+- 机体系 `+X` 为前、`-X` 为后、`+Y` 为左、`-Y` 为右，四个测距探头应与这些方向对应。各方向允许速度由制动距离方程 `d - d_stop = v × 延迟 + v² / (2 × 制动减速度)` 的正根与巡航上限共同限制。延迟包含固定延迟和测距帧龄。有效制动减速度不超过水平加速度上限除以 √2。小于等于停止距离，或该方向测距缺失、超时、读取失败或超量程时，朝该方向的速度为零。
 - `/tof/limited_velocity` 以 30 Hz 发布机体系 `geometry_msgs/TwistStamped`。输出只包含线速度。指令超时或所需 TF 不可用、过期时，输出零速度。竖直速度默认限制为零，因为四个探头没有覆盖上下。
 
 | 启动参数 | 默认值 |
 | --- | --- |
 | `stop_distance` | `0.35 m` |
-| `slow_distance` | `0.9 m` |
-| `max_horizontal_speed` | `0.3 m/s`，水平速度向量的大小上限 |
+| `braking_deceleration` | `0.30 m/s²` |
+| `braking_delay` | `0.30 s`，另加测距帧龄 |
+| `max_horizontal_speed` | `2.0 m/s`，水平速度向量的大小上限 |
 | `max_vertical_speed` | `0.0 m/s`，竖直速度绝对值的上限 |
 | `range_timeout`、`command_timeout` | 各 `0.2 s` |
 | `tf_timeout` | `0.15 s`，动态 TF 的最大年龄 |

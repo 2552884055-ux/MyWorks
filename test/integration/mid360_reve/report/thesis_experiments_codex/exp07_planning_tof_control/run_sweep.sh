@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eo pipefail
 source devel/setup.bash
-out="$PWD/logs/thesis-experiments/tof-sweep"
+out="$PWD/logs/thesis-experiments/tof-sweep-braking"
 mkdir -p "$out"
 export ROS_MASTER_URI=http://127.0.0.1:11508 ROS_IP=127.0.0.1 ROS_LOG_DIR="$out/ros"
 d=test/integration/mid360_reve/report/thesis_experiments_codex/exp07_planning_tof_control

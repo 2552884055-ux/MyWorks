@@ -53,6 +53,7 @@ bash "$e/build_ray_overlay.sh"
 bash "$e/run_ray.sh" ray_on 11513 true
 bash "$e/run_ray.sh" ray_off 11514 false
 bash "$e/run_sweep.sh"
+# 仅重绘图 6.16 并更新扫距指标时，可在加载下方 ROS 环境后运行 python3 "$d/analyze_07.py" --sweep
 bash "$e/run_control.sh"
 if [ -f .build_deps/mavros-root/setup-local.bash ]; then
     source .build_deps/mavros-root/setup-local.bash
