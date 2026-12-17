@@ -12,6 +12,7 @@
   <arg name="max_horizontal_speed" default="0.3" />
   <arg name="max_horizontal_acceleration" default="0.6" />
   <arg name="stop_distance" default="0.35" />
+  <!-- Legacy argument retained for existing launch callers. -->
   <arg name="slow_distance" default="0.9" />
   <arg name="range_timeout" default="0.2" />
   <arg name="braking_deceleration" default="0.3" />
@@ -43,7 +44,6 @@
     <param name="auto_takeoff_land/no_RC" value="false" />
     <param name="tof/enabled" type="bool" value="$(arg tof_enabled)" />
     <param name="tof/stop_distance" type="double" value="$(arg stop_distance)" />
-    <param name="tof/slow_distance" type="double" value="$(arg slow_distance)" />
     <param name="tof/max_horizontal_speed" type="double" value="$(arg max_horizontal_speed)" />
     <param name="tof/max_horizontal_acceleration" type="double" value="$(arg max_horizontal_acceleration)" />
     <param name="tof/range_timeout" type="double" value="$(arg range_timeout)" />

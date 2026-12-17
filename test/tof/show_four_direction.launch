@@ -1,0 +1,27 @@
+<launch>
+  <!-- 从项目根目录一键启动 STM32 四向 ToF 串口采集 + 实时四向测距显示窗口：
+       source devel/setup.bash
+       roslaunch test/tof/show_four_direction.launch port:=/dev/ttyUSB0
+
+       已有串口节点在运行时：
+       roslaunch test/tof/show_four_direction.launch start_serial:=false
+  -->
+  <arg name="start_serial" default="true" />
+  <arg name="port" default="/dev/ttyUSB0" />
+  <arg name="baud" default="115200" />
+  <arg name="protocol" default="tof1" />
+  <arg name="max_range" default="2.0" />
+  <arg name="timeout" default="0.5" />
+  <arg name="hz" default="15.0" />
+
+  <include if="$(arg start_serial)" file="$(find tof_velocity_guard)/launch/serial_range.launch">
+    <arg name="port" value="$(arg port)" />
+    <arg name="baud" value="$(arg baud)" />
+    <arg name="protocol" value="$(arg protocol)" />
+    <arg name="max_range" value="$(arg max_range)" />
+  </include>
+
+  <node pkg="tof_velocity_guard" type="show_tof_four_direction.py"
+        name="tof_four_direction_viewer" output="screen" required="true"
+        args="--max-range $(arg max_range) --timeout $(arg timeout) --hz $(arg hz)" />
+</launch>

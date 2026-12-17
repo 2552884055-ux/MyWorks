@@ -14,7 +14,6 @@ public:
   explicit TofGuard(ros::NodeHandle &nh)
       : enabled_(nh.param("tof/enabled", false)),
         stop_(nh.param("tof/stop_distance", 0.35)),
-        slow_(nh.param("tof/slow_distance", 0.9)),
         speed_(nh.param("tof/max_horizontal_speed", 0.3)),
         acceleration_(nh.param("tof/max_horizontal_acceleration", 0.6)),
         timeout_(nh.param("tof/range_timeout", 0.2)),
@@ -23,10 +22,10 @@ public:
         braking_delay_(nh.param("tof/braking_delay", 0.3))
   {
     if (!enabled_) return;
-    const std::array<double, 8> config{{stop_, slow_, speed_, acceleration_, timeout_, braking_gain_,
+    const std::array<double, 7> config{{stop_, speed_, acceleration_, timeout_, braking_gain_,
                                        braking_deceleration_, braking_delay_}};
     if (!std::all_of(config.begin(), config.end(), [](double value) { return std::isfinite(value); }) ||
-        stop_ <= 0.0 || slow_ <= stop_ || speed_ <= 0.0 || acceleration_ <= 0.0 ||
+        stop_ <= 0.0 || speed_ <= 0.0 || acceleration_ <= 0.0 ||
         timeout_ <= 0.0 || braking_gain_ <= 0.0 || braking_deceleration_ <= 0.0 ||
         braking_delay_ < 0.0) {
       throw std::invalid_argument("Invalid px4ctrl ToF limits");
@@ -99,13 +98,12 @@ private:
       // Fade the brake near rest if clearance is exhausted or the sensor is invalid.
       return safe_speed == 0.0 ? std::min(acceleration_, braking_gain_ * approach_speed) : acceleration_;
     }
-    cap = std::min(safe_speed, allowedSpeed(measurement, now, timeout_, stop_, slow_,
-                                            speed_, SpeedLimitProfile::Smoothstep));
+    cap = std::min(safe_speed, speed_);
     return 0.0;
   }
 
   bool enabled_;
-  double stop_, slow_, speed_, acceleration_, timeout_, braking_gain_;
+  double stop_, speed_, acceleration_, timeout_, braking_gain_;
   double braking_deceleration_, braking_delay_;
   std::array<ros::Subscriber, 4> subscribers_;
   std::array<sensor_msgs::Range::ConstPtr, 4> ranges_;
