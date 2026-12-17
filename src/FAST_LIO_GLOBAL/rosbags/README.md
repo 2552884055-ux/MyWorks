@@ -58,5 +58,5 @@ sudo pkill -INT -f "roslaunch livox_ros_driver2|roslaunch fast_lio" && sleep 2
 
 cd /home/orangepi/MyWorks && source devel/setup.bash && \
 roslaunch --sigint-timeout 45 test/integration/mid360_reve/record_alignment.launch \
-  bag_path:="$PWD/src/FAST_LIO_GLOBAL/rosbags/mid360_reve_25deg_tunnel_degen_$(date +%Y%m%d_%H%M%S).bag"
+  bag_path:="$PWD/src/FAST_LIO_GLOBAL/rosbags/mid360_reve_tunnel_200m_$(date +%Y%m%d_%H%M%S).bag"
 ```

@@ -101,6 +101,7 @@ bool radar_en = false;
 bool radar_joint_update_en = false;
 bool radar_delay_comp_en = true;
 bool radar_robust_recovery_en = true;
+bool radar_gain_isolation_en = true;
 string radar_topic = "/reve/velocity";
 string radar_frame = "mmwave_radar";
 double radar_chi2_thr = 16.0;
@@ -1112,8 +1113,11 @@ static bool apply_radar_correction(const RadarJacobian &H, const V3D &residual,
     // while preventing LiDAR-vs-radar conflict during tunnel degeneracy from corrupting
     // LiDAR extrinsics (6..11), IMU biases (15..20), or gravity (21..22).
     Eigen::Matrix<double, state_ikfom::DOF, 3> K = innovation.solve(PHt.transpose()).transpose();
-    K.middleRows(6, 6).setZero();
-    K.middleRows(15, 8).setZero();
+    if (radar_gain_isolation_en)
+    {
+        K.middleRows(6, 6).setZero();
+        K.middleRows(15, 8).setZero();
+    }
 
     const StateIncrement dx = K * residual;
     const StateCovariance A = StateCovariance::Identity() - K * H;
@@ -1199,6 +1203,7 @@ int main(int argc, char** argv)
     nh.param<bool>("radar/delay_comp_en", radar_delay_comp_en, true);
     nh.param<bool>("radar/joint_update_en", radar_joint_update_en, false);
     nh.param<bool>("radar/robust_recovery_en", radar_robust_recovery_en, true);
+    nh.param<bool>("radar/gain_isolation_en", radar_gain_isolation_en, true);
     nh.param<string>("radar/radar_topic", radar_topic, "/reve/velocity");
     nh.param<string>("radar/frame_id", radar_frame, "mmwave_radar");
     nh.param<double>("radar/chi2_thr", radar_chi2_thr, 16.0);
