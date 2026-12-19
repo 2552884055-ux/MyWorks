@@ -1,0 +1,98 @@
+{
+  "hardware_latency_ttyUSB0": {
+    "device": "/dev/ttyUSB0",
+    "duration_s": 12.0,
+    "front_frames": 418,
+    "rear_frames": 418,
+    "left_frames": 418,
+    "right_frames": 417,
+    "limiter_frames": 406,
+    "measured_hz": 30.841668740541042,
+    "frame_period_mean_ms": 32.42366709832113,
+    "frame_period_median_ms": 32.309019999956945,
+    "frame_period_p95_ms": 36.44963680026194,
+    "frame_period_max_ms": 45.87055199999668,
+    "cmd_to_limiter_mean_ms": 11.733116534432865,
+    "cmd_to_limiter_p95_ms": 19.154836300276653,
+    "cmd_to_limiter_max_ms": 87.6937100001669,
+    "tof_age_at_limiter_mean_ms": 16.026231906636283,
+    "tof_age_at_limiter_p95_ms": 30.911793599989323,
+    "front_range_min_m": 0.05299999937415123,
+    "front_range_max_m": 0.4339999854564667,
+    "budget_explanation": {
+      "tof_sensor_integration_and_uart_ms": 36.44963680026194,
+      "ros_limiter_processing_p95_ms": 19.154836300276653,
+      "px4ctrl_100hz_cycle_ms": 10.0,
+      "actuator_and_attitude_lag_budget_ms": 150.0,
+      "configured_braking_delay_ms": 300.0
+    }
+  },
+  "braking_config": {
+    "stop_distance_m": 0.35,
+    "slow_distance_m": 0.9,
+    "max_horizontal_speed_mps": 0.8,
+    "max_horizontal_acceleration_mps2": 0.6,
+    "braking_deceleration_mps2": 0.3,
+    "braking_delay_s": 0.3,
+    "injected_tof_hz": 30.841668740541042,
+    "injected_tof_lag_ms": 16.026231906636283
+  },
+  "multi_speed_braking": [
+    {
+      "v_cmd_mps": 0.2,
+      "v_peak_act_mps": 0.19898740512444973,
+      "d_at_trigger_m": 0.4700991467695661,
+      "response_time_ms": 0.0,
+      "a_brk_peak_mps2": 0.36577917913547253,
+      "a_brk_mean_mps2": 0.1204415622136576,
+      "braking_dist_act_m": 0.11652243670105955,
+      "braking_dist_theory_m": 0.12568953386760473,
+      "residual_clearance_m": 0.3514211602582633,
+      "safe_stop_ok": true,
+      "t_trig_s": 14.10332838999966,
+      "t_stop_s": 15.755477377999796
+    },
+    {
+      "v_cmd_mps": 0.3,
+      "v_peak_act_mps": 0.2991095259866709,
+      "d_at_trigger_m": 0.5797238124463084,
+      "response_time_ms": 0.0,
+      "a_brk_peak_mps2": 0.4473430751822979,
+      "a_brk_mean_mps2": 0.16760584645191534,
+      "braking_dist_act_m": 0.22196769416128292,
+      "braking_dist_theory_m": 0.23884370535595284,
+      "residual_clearance_m": 0.351452672487762,
+      "safe_stop_ok": true,
+      "t_trig_s": 9.150417801000003,
+      "t_stop_s": 10.935018590999789
+    },
+    {
+      "v_cmd_mps": 0.5,
+      "v_peak_act_mps": 0.48924244466739286,
+      "d_at_trigger_m": 0.8764616383662838,
+      "response_time_ms": 0.0,
+      "a_brk_peak_mps2": 0.5056692726091518,
+      "a_brk_mean_mps2": 0.17823443519527177,
+      "braking_dist_act_m": 0.5213056367322686,
+      "braking_dist_theory_m": 0.5457030161737628,
+      "residual_clearance_m": 0.3518714622291137,
+      "safe_stop_ok": true,
+      "t_trig_s": 4.722768767999696,
+      "t_stop_s": 7.467706602999897
+    },
+    {
+      "v_cmd_mps": 0.7,
+      "v_peak_act_mps": 0.7478755674022735,
+      "d_at_trigger_m": 1.4899241459719899,
+      "response_time_ms": 0.0,
+      "a_brk_peak_mps2": 0.48362375902187643,
+      "a_brk_mean_mps2": 0.2044567554590865,
+      "braking_dist_act_m": 1.133110807795486,
+      "braking_dist_theory_m": 1.1565591107494695,
+      "residual_clearance_m": 0.3525964657022844,
+      "safe_stop_ok": true,
+      "t_trig_s": 3.122000236999611,
+      "t_stop_s": 6.779866985999888
+    }
+  ]
+}
