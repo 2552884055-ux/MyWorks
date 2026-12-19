@@ -1,0 +1,13 @@
+{
+  "bag": "mid360_reve_tunnel_140m_20261218_201930.bag",
+  "pre_loop_closure_m": 5.066,
+  "pre_loop_drift_140m_pct": 3.62,
+  "post_loop_online_closure_m": 0.093,
+  "post_loop_online_drift_140m_pct": 0.066,
+  "post_loop_graph_closure_m": 0.104,
+  "loops_triggered": 8,
+  "loop_trigger_time_s": 213.6,
+  "global_max_step_mm": 5204.7,
+  "local_max_step_near_loop_mm": 18.4,
+  "local_max_vel_step_near_loop_mms": 94.3
+}

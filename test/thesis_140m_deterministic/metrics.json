@@ -1,0 +1,158 @@
+{
+  "bag": "mid360_reve_tunnel_140m_20261218_201930.bag",
+  "deterministic": true,
+  "runs": [
+    {
+      "name": "pure_lio",
+      "label": "纯 LIO",
+      "elapsed_s": 46.6,
+      "frames": 2204,
+      "closure_3d_m": 3157.205,
+      "drift_140m_pct": 2255.15,
+      "peak_axial_m": 485.338,
+      "marker_rmse_m": 87.709,
+      "marker_max_err_m": 239.612,
+      "chi2_pass_pct": null,
+      "chi2_median": null,
+      "max_consec_reject": null,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    },
+    {
+      "name": "joint_ieskf",
+      "label": "本文完整算法",
+      "elapsed_s": 40.8,
+      "frames": 2196,
+      "closure_3d_m": 4.339,
+      "drift_140m_pct": 3.1,
+      "peak_axial_m": 73.289,
+      "marker_rmse_m": 3.433,
+      "marker_max_err_m": 6.072,
+      "chi2_pass_pct": 93.06,
+      "chi2_median": 4.39,
+      "max_consec_reject": 13,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    },
+    {
+      "name": "seq_update",
+      "label": "序贯更新",
+      "elapsed_s": 41.1,
+      "frames": 2199,
+      "closure_3d_m": 9.017,
+      "drift_140m_pct": 6.44,
+      "peak_axial_m": 72.894,
+      "marker_rmse_m": 4.916,
+      "marker_max_err_m": 9.051,
+      "chi2_pass_pct": 92.17,
+      "chi2_median": 5.81,
+      "max_consec_reject": 13,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    },
+    {
+      "name": "degen_proj",
+      "label": "退化轴投影",
+      "elapsed_s": 41.1,
+      "frames": 2199,
+      "closure_3d_m": 2.455,
+      "drift_140m_pct": 1.75,
+      "peak_axial_m": 71.83,
+      "marker_rmse_m": 3.968,
+      "marker_max_err_m": 5.593,
+      "chi2_pass_pct": 94.01,
+      "chi2_median": 3.68,
+      "max_consec_reject": 13,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    },
+    {
+      "name": "cov_half",
+      "label": "协方差减半",
+      "elapsed_s": 41.0,
+      "frames": 2196,
+      "closure_3d_m": 3.101,
+      "drift_140m_pct": 2.22,
+      "peak_axial_m": 75.095,
+      "marker_rmse_m": 5.072,
+      "marker_max_err_m": 7.911,
+      "chi2_pass_pct": 92.51,
+      "chi2_median": 6.67,
+      "max_consec_reject": 13,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    },
+    {
+      "name": "no_recovery",
+      "label": "关鲁棒恢复",
+      "elapsed_s": 48.4,
+      "frames": 2198,
+      "closure_3d_m": 4487.59,
+      "drift_140m_pct": 3205.42,
+      "peak_axial_m": 286.606,
+      "marker_rmse_m": 145.966,
+      "marker_max_err_m": 538.82,
+      "chi2_pass_pct": 24.51,
+      "chi2_median": 2818.95,
+      "max_consec_reject": 648,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    },
+    {
+      "name": "no_isolation",
+      "label": "关增益隔离",
+      "elapsed_s": 40.9,
+      "frames": 2197,
+      "closure_3d_m": 0.262,
+      "drift_140m_pct": 0.19,
+      "peak_axial_m": 74.399,
+      "marker_rmse_m": 3.932,
+      "marker_max_err_m": 6.968,
+      "chi2_pass_pct": 93.87,
+      "chi2_median": 4.01,
+      "max_consec_reject": 13,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    },
+    {
+      "name": "no_lever",
+      "label": "关杆臂补偿",
+      "elapsed_s": 40.9,
+      "frames": 2200,
+      "closure_3d_m": 2.393,
+      "drift_140m_pct": 1.71,
+      "peak_axial_m": 70.667,
+      "marker_rmse_m": 4.136,
+      "marker_max_err_m": 5.444,
+      "chi2_pass_pct": 93.53,
+      "chi2_median": 4.34,
+      "max_consec_reject": 13,
+      "axis": [
+        -0.9093958864803621,
+        -0.03641629934974271,
+        0.4143343755884448
+      ]
+    }
+  ]
+}

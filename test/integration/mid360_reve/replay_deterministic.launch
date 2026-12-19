@@ -1,0 +1,29 @@
+<!-- 100% 确定性离线单线程同步读包回放（从 MyWorks 根目录运行）：
+     source devel/setup.bash
+     roslaunch test/integration/mid360_reve/replay_deterministic.launch \
+       bag_path:="/home/orangepi/MyWorks/src/FAST_LIO_GLOBAL/rosbags/mid360_reve_tunnel_140m_20261218_201930.bag"
+-->
+<launch>
+  <arg name="bag_path" default="$(find fast_lio_global)/rosbags/mid360_reve_tunnel_140m_20261218_201930.bag"/>
+  <arg name="radar_en" default="true"/>
+  <arg name="radar_joint_update_en" default="true"/>
+  <arg name="radar_frame" default="mmwave_radar"/>
+
+  <rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml"/>
+  <param name="feature_extract_enable" type="bool" value="false"/>
+  <param name="point_filter_num" type="int" value="3"/>
+  <param name="max_iteration" type="int" value="3"/>
+  <param name="filter_size_surf" type="double" value="0.5"/>
+  <param name="filter_size_map" type="double" value="0.5"/>
+  <param name="cube_side_length" type="double" value="1000"/>
+  <param name="runtime_pos_log_enable" type="bool" value="false"/>
+  <param name="pcd_save/pcd_save_en" type="bool" value="false"/>
+  <param name="radar/radar_en" type="bool" value="$(arg radar_en)"/>
+  <param name="radar/joint_update_en" type="bool" value="$(arg radar_joint_update_en)"/>
+  <param name="radar/frame_id" type="string" value="$(arg radar_frame)"/>
+  <param name="offline_bag_path" type="string" value="$(arg bag_path)"/>
+
+  <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen" required="true">
+    <env name="OMP_NUM_THREADS" value="1"/>
+  </node>
+</launch>

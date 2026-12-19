@@ -1,0 +1,45 @@
+{
+  "experiment": "exp07_ray_clearing_metrics",
+  "source": "logs/thesis-experiments/{ray_off,ray_on} (real 213601 tunnel return leg 107-148 s)",
+  "ray_off": {
+    "frames_107_148s": 187,
+    "total_voxels_median": 3256.0,
+    "real_wall_voxels_median": 2147.0,
+    "false_corridor_voxels_median": 1139.0,
+    "bspline_count": 22,
+    "goals_total": 3,
+    "goals_succeeded": 3,
+    "goal_success_rate_pct": 100.0,
+    "replan_success_count": 22,
+    "solver_iters_mean": 53.96774193548387,
+    "solver_iters_median": 50.0,
+    "solver_time_simclock_ms_max": 11.246,
+    "traj_length_m": 38.46625486983384,
+    "min_wall_clearance_min_m": 0.15230781094783036,
+    "min_wall_clearance_median_m": 2.6019208779705996,
+    "min_wall_clearance_p05_m": 0.27306136722588253
+  },
+  "ray_on": {
+    "frames_107_148s": 181,
+    "total_voxels_median": 2052.0,
+    "real_wall_voxels_median": 1776.0,
+    "false_corridor_voxels_median": 233.0,
+    "bspline_count": 15,
+    "goals_total": 3,
+    "goals_succeeded": 3,
+    "goal_success_rate_pct": 100.0,
+    "replan_success_count": 15,
+    "solver_iters_mean": 51.86666666666667,
+    "solver_iters_median": 45.0,
+    "solver_time_simclock_ms_max": 10.087,
+    "traj_length_m": 32.45731043500405,
+    "min_wall_clearance_min_m": 1.2124591615443172,
+    "min_wall_clearance_median_m": 2.661449733188174,
+    "min_wall_clearance_p05_m": 1.2997202208118055
+  },
+  "comparison": {
+    "real_wall_retention_pct": 82.72007452258966,
+    "false_corridor_clearing_pct": 79.54345917471466,
+    "traj_length_reduction_pct": 15.621339938508417
+  }
+}

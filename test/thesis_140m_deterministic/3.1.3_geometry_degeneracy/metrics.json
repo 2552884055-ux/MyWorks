@@ -1,0 +1,18 @@
+{
+  "bag": "mid360_reve_tunnel_140m_20261218_201930.bag",
+  "tunnel_joint_frames": 2206,
+  "portal_rho_median": 0.617,
+  "tunnel_rho_median": 0.5,
+  "tunnel_rho_iqr": [
+    0.347,
+    0.751
+  ],
+  "tunnel_pct_lt_035": 25.54,
+  "tunnel_pct_le_015": 0.18,
+  "portal_axial_info_median": 0.1994,
+  "tunnel_axial_info_median": 0.1458,
+  "axial_info_drop_pct": 26.87,
+  "tunnel_weak_axis_angle_median_deg": 19.22,
+  "indoor_air_rho_median": 0.847,
+  "indoor_gnd_rho_median": 0.777
+}

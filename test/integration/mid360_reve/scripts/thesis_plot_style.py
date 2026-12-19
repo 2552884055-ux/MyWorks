@@ -54,14 +54,14 @@ LATIN_SERIF_CANDIDATES: Tuple[str, ...] = (
 THESIS_STYLE: Dict[str, Dict] = {
     # Primary comparison methods
     "fastlio2": {
-        "color": "#1B3B6F",      # Deep academic navy blue
+        "color": "#1B3F6B",      # Deep academic navy blue (matches thesis figs)
         "linestyle": "-",
-        "linewidth": 1.10,
+        "linewidth": 1.30,
     },
     "proposed": {
-        "color": "#D94E28",      # Academic orange-red
+        "color": "#C0451E",      # Academic brick red (matches thesis figs)
         "linestyle": "--",
-        "linewidth": 1.15,
+        "linewidth": 1.30,
         "dashes": (4.0, 1.8),
     },
     "reference": {
@@ -91,11 +91,11 @@ THESIS_STYLE: Dict[str, Dict] = {
 
 # Font sizes tailored for 1:1 insertion into A4 Chinese Master's thesis (5-hao / small-5-hao)
 FONT_SIZES = {
-    "sublabel": 9.0,
-    "axis_label": 8.5,
-    "tick_label": 7.8,
-    "legend": 7.0,
-    "annotation": 7.2,
+    "sublabel": 10.0,
+    "axis_label": 10.0,
+    "tick_label": 9.2,
+    "legend": 9.0,
+    "annotation": 8.5,
 }
 
 _ACTIVE_FONTS: Dict[str, str] = {}
@@ -163,43 +163,43 @@ def apply_thesis_style(lang: str = "zh", verbose: bool = False) -> Dict[str, str
         "figure.facecolor": "white",
         "figure.edgecolor": "white",
         "axes.facecolor": "white",
-        "axes.edgecolor": "#1A1A1A",
-        "axes.linewidth": 0.75,
+        "axes.edgecolor": "#000000",
+        "axes.linewidth": 1.05,
         "axes.spines.top": True,
         "axes.spines.right": True,
         "axes.spines.left": True,
         "axes.spines.bottom": True,
         # Axis labels & titles
         "axes.labelsize": FONT_SIZES["axis_label"],
-        "axes.labelpad": 3.5,
+        "axes.labelpad": 4.0,
         "axes.titlesize": FONT_SIZES["sublabel"],
-        "axes.titlepad": 4.5,
-        # Ticks (inward on all 4 sides, classic engineering thesis look)
+        "axes.titlepad": 5.0,
+        # Ticks (inward on bottom/left only, matching redrawn thesis figs)
         "xtick.direction": "in",
         "ytick.direction": "in",
-        "xtick.top": True,
-        "ytick.right": True,
+        "xtick.top": False,
+        "ytick.right": False,
         "xtick.labelsize": FONT_SIZES["tick_label"],
         "ytick.labelsize": FONT_SIZES["tick_label"],
-        "xtick.major.size": 3.2,
-        "ytick.major.size": 3.2,
-        "xtick.major.width": 0.65,
-        "ytick.major.width": 0.65,
+        "xtick.major.size": 3.5,
+        "ytick.major.size": 3.5,
+        "xtick.major.width": 1.0,
+        "ytick.major.width": 1.0,
         "xtick.minor.size": 1.8,
         "ytick.minor.size": 1.8,
-        "xtick.minor.width": 0.5,
-        "ytick.minor.width": 0.5,
+        "xtick.minor.width": 0.6,
+        "ytick.minor.width": 0.6,
         "xtick.major.pad": 3.5,
         "ytick.major.pad": 3.5,
         # Subtle academic dashed grid
         "axes.grid": True,
-        "grid.color": "#D4D8DF",
+        "grid.color": "#D0D7DE",
         "grid.linestyle": "--",
-        "grid.linewidth": 0.5,
-        "grid.alpha": 0.75,
-        # Legend (compact square academic frame, unobtrusive proportions)
+        "grid.linewidth": 0.65,
+        "grid.alpha": 0.90,
+        # Legend (frameless, matching redrawn thesis figs)
         "legend.fontsize": FONT_SIZES["legend"],
-        "legend.frameon": True,
+        "legend.frameon": False,
         "legend.facecolor": "white",
         "legend.edgecolor": "#C6CBD4",
         "legend.framealpha": 0.90,

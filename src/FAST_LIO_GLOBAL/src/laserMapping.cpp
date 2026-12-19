@@ -42,6 +42,8 @@
 #include <Python.h>
 #include <so3_math.h>
 #include <ros/ros.h>
+#include <rosbag/bag.h>
+#include <rosbag/view.h>
 #include <Eigen/Core>
 #include "IMU_Processing.hpp"
 #include <nav_msgs/Odometry.h>
@@ -1317,20 +1319,16 @@ int main(int argc, char** argv)
             ("/path", 100000);
 //------------------------------------------------------------------------------------------------------
     signal(SIGINT, SigHandle);  //中断处理函数（如果有中断信号，则执行SigHandle函数）
-    ros::Rate rate(5000);       //ROS主循环速率5000hz
-    bool status = ros::ok();
-    while (status)
-    {
-        if (flg_exit) break;
-        ros::spinOnce();
-        if(sync_packages(Measures)) 
-        {
+    string offline_bag_path;
+    nh.param<string>("offline_bag_path", offline_bag_path, "");
+
+    auto process_one_measure = [&]() {
             if (flg_first_scan)
             {
                 first_lidar_time = Measures.lidar_beg_time;
                 p_imu->first_lidar_time = first_lidar_time;
                 flg_first_scan = false;
-                continue;
+                return;
             }
 
             double t0,t1,t2,t3,t4,t5,match_start, solve_start, svd_time;
@@ -1349,7 +1347,7 @@ int main(int argc, char** argv)
             if (feats_undistort->empty() || (feats_undistort == NULL))
             {
                 ROS_WARN("No point, skip this scan!\n");
-                continue;
+                return;
             }
 
             flg_EKF_inited = (Measures.lidar_beg_time - first_lidar_time) < INIT_TIME ? \
@@ -1375,7 +1373,7 @@ int main(int argc, char** argv)
                     }
                     ikdtree.Build(feats_down_world->points);
                 }
-                continue;
+                return;
             }
             int featsFromMapNum = ikdtree.validnum();
             kdtree_size_st = ikdtree.size();
@@ -1386,7 +1384,7 @@ int main(int argc, char** argv)
             if (feats_down_size < 5)
             {
                 ROS_WARN("No point, skip this scan!\n");
-                continue;
+                return;
             }
             
             normvec->resize(feats_down_size);
@@ -1535,10 +1533,66 @@ int main(int argc, char** argv)
                 <<" "<<state_point.bg.transpose()<<" "<<state_point.ba.transpose()<<" "<<state_point.grav<<" "<<feats_undistort->points.size()<<endl;
                 dump_lio_state_to_log(fp);
             }
-        }
+    };
 
-        status = ros::ok();
-        rate.sleep();
+    if (!offline_bag_path.empty())
+    {
+        ROS_INFO("[Offline Deterministic Mode] Reading bag synchronously: %s", offline_bag_path.c_str());
+        rosbag::Bag bag;
+        bag.open(offline_bag_path, rosbag::bagmode::Read);
+        std::vector<std::string> topics = {lid_topic, imu_topic};
+        if (radar_en) topics.push_back(radar_topic);
+        rosbag::View view(bag, rosbag::TopicQuery(topics));
+        for (const rosbag::MessageInstance &m : view)
+        {
+            if (flg_exit || !ros::ok()) break;
+            const std::string &tp = m.getTopic();
+            if (tp == lid_topic)
+            {
+                if (p_pre->lidar_type == AVIA)
+                {
+                    auto msg = m.instantiate<livox_ros_driver2::CustomMsg>();
+                    if (msg) livox_pcl_cbk(msg);
+                }
+                else
+                {
+                    auto msg = m.instantiate<sensor_msgs::PointCloud2>();
+                    if (msg) standard_pcl_cbk(msg);
+                }
+            }
+            else if (tp == imu_topic)
+            {
+                auto msg = m.instantiate<sensor_msgs::Imu>();
+                if (msg) imu_cbk(msg);
+            }
+            else if (radar_en && tp == radar_topic)
+            {
+                auto msg = m.instantiate<geometry_msgs::TwistWithCovarianceStamped>();
+                if (msg) radar_vel_cbk(msg);
+            }
+            while (!flg_exit && sync_packages(Measures))
+            {
+                process_one_measure();
+            }
+        }
+        bag.close();
+        ROS_INFO("[Offline Deterministic Mode] Finished bag playback.");
+    }
+    else
+    {
+        ros::Rate rate(5000);       //ROS主循环速率5000hz
+        bool status = ros::ok();
+        while (status)
+        {
+            if (flg_exit) break;
+            ros::spinOnce();
+            if (sync_packages(Measures))
+            {
+                process_one_measure();
+            }
+            status = ros::ok();
+            rate.sleep();
+        }
     }
 
     /**************** save map ****************/
