@@ -1,0 +1,34 @@
+{
+  "tunnel_170m": {
+    "label": "隧道序列（170 m 手持）",
+    "off": {
+      "total": 1288,
+      "accepted": 1209,
+      "pass_pct": 93.87,
+      "med_nis": 23.5
+    },
+    "on": {
+      "total": 1288,
+      "accepted": 1242,
+      "pass_pct": 96.43,
+      "med_nis": 3.77
+    },
+    "nis_change_pct": -83.96
+  },
+  "tunnel_140m": {
+    "label": "隧道序列（140 m 实飞）",
+    "off": {
+      "total": 1469,
+      "accepted": 1344,
+      "pass_pct": 91.49,
+      "med_nis": 19.28
+    },
+    "on": {
+      "total": 1469,
+      "accepted": 1367,
+      "pass_pct": 93.06,
+      "med_nis": 4.39
+    },
+    "nis_change_pct": -77.23
+  }
+}
