@@ -1,0 +1,51 @@
+<?xml version="1.0" ?>
+<sdf version="1.5">
+  <world name="obstacle_course">
+    <include><uri>model://sun</uri></include>
+    <include><uri>model://ground_plane</uri></include>
+
+    <physics name="default_physics" default="0" type="ode">
+      <gravity>0 0 -9.8066</gravity>
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+
+    <!-- 30m x 20m feature-rich enclosed arena + pillars for FAST-LIO2 & EGO-Planner -->
+    <model name="arena_walls">
+      <static>true</static>
+      <link name="walls">
+        <collision name="w_north"><pose>10 10 2.5 0 0 0</pose><geometry><box><size>30 0.4 5</size></box></geometry></collision>
+        <visual name="v_north"><pose>10 10 2.5 0 0 0</pose><geometry><box><size>30 0.4 5</size></box></geometry></visual>
+
+        <collision name="w_south"><pose>10 -10 2.5 0 0 0</pose><geometry><box><size>30 0.4 5</size></box></geometry></collision>
+        <visual name="v_south"><pose>10 -10 2.5 0 0 0</pose><geometry><box><size>30 0.4 5</size></box></geometry></visual>
+
+        <collision name="w_west"><pose>-5 0 2.5 0 0 0</pose><geometry><box><size>0.4 20 5</size></box></geometry></collision>
+        <visual name="v_west"><pose>-5 0 2.5 0 0 0</pose><geometry><box><size>0.4 20 5</size></box></geometry></visual>
+
+        <collision name="w_east"><pose>25 0 2.5 0 0 0</pose><geometry><box><size>0.4 20 5</size></box></geometry></collision>
+        <visual name="v_east"><pose>25 0 2.5 0 0 0</pose><geometry><box><size>0.4 20 5</size></box></geometry></visual>
+
+        <!-- Obstacle pillars -->
+        <collision name="p1"><pose>4.0 0.5 2.0 0 0 0</pose><geometry><cylinder><radius>0.45</radius><length>4</length></cylinder></geometry></collision>
+        <visual name="vp1"><pose>4.0 0.5 2.0 0 0 0</pose><geometry><cylinder><radius>0.45</radius><length>4</length></cylinder></geometry></visual>
+
+        <collision name="p2"><pose>7.5 -1.8 2.0 0 0 0</pose><geometry><box><size>0.9 0.9 4</size></box></geometry></collision>
+        <visual name="vp2"><pose>7.5 -1.8 2.0 0 0 0</pose><geometry><box><size>0.9 0.9 4</size></box></geometry></visual>
+
+        <collision name="p3"><pose>9.0 2.2 2.0 0 0 0</pose><geometry><cylinder><radius>0.5</radius><length>4</length></cylinder></geometry></collision>
+        <visual name="vp3"><pose>9.0 2.2 2.0 0 0 0</pose><geometry><cylinder><radius>0.5</radius><length>4</length></cylinder></geometry></visual>
+
+        <collision name="p4"><pose>13.0 -0.4 2.0 0 0 0</pose><geometry><box><size>1.0 1.2 4</size></box></geometry></collision>
+        <visual name="vp4"><pose>13.0 -0.4 2.0 0 0 0</pose><geometry><box><size>1.0 1.2 4</size></box></geometry></visual>
+
+        <collision name="p5"><pose>16.5 2.0 2.0 0 0 0</pose><geometry><cylinder><radius>0.55</radius><length>4</length></cylinder></geometry></collision>
+        <visual name="vp5"><pose>16.5 2.0 2.0 0 0 0</pose><geometry><cylinder><radius>0.55</radius><length>4</length></cylinder></geometry></visual>
+
+        <collision name="p6"><pose>17.0 -2.5 2.0 0 0 0</pose><geometry><box><size>1.1 1.0 4</size></box></geometry></collision>
+        <visual name="vp6"><pose>17.0 -2.5 2.0 0 0 0</pose><geometry><box><size>1.1 1.0 4</size></box></geometry></visual>
+      </link>
+    </model>
+  </world>
+</sdf>

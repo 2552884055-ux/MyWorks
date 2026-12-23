@@ -1,0 +1,90 @@
+<?xml version="1.0" ?>
+<sdf version="1.6">
+  <model name="iris_mid360">
+    <include>
+      <uri>model://iris</uri>
+    </include>
+
+    <link name="mid360_link">
+      <pose>0 0 0.08 0 0 0</pose>
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>1e-5</ixx><iyy>1e-5</iyy><izz>1e-5</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+        </inertia>
+      </inertial>
+      <visual name="mid360_visual">
+        <geometry>
+          <cylinder>
+            <radius>0.032</radius>
+            <length>0.06</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.15 0.15 0.18 1</ambient>
+          <diffuse>0.2 0.2 0.25 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- 3D Multi-Ring LiDAR (360 deg horizontal, -7 to +52 deg vertical, 10 Hz) -->
+      <sensor name="mid360_lidar" type="ray">
+        <pose>0 0 0.02 0 0 0</pose>
+        <visualize>false</visualize>
+        <update_rate>10</update_rate>
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>90</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159265</min_angle>
+              <max_angle>3.14159265</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>12</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.122</min_angle>
+              <max_angle>0.907</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.35</min>
+            <max>35.0</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.01</stddev>
+          </noise>
+        </ray>
+        <plugin name="mid360_block_laser" filename="libgazebo_ros_block_laser.so">
+          <topicName>/sim/lidar_pc</topicName>
+          <frameName>mid360_link</frameName>
+          <gaussianNoise>0.01</gaussianNoise>
+          <hokuyoMinIntensity>101</hokuyoMinIntensity>
+        </plugin>
+      </sensor>
+
+      <!-- Built-in 200 Hz IMU -->
+      <sensor name="mid360_imu" type="imu">
+        <always_on>true</always_on>
+        <update_rate>200</update_rate>
+        <plugin name="mid360_imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+          <topicName>/sim/imu</topicName>
+          <bodyName>mid360_link</bodyName>
+          <frameName>mid360_link</frameName>
+          <updateRateHZ>200.0</updateRateHZ>
+          <gaussianNoise>0.002</gaussianNoise>
+          <xyzOffset>0 0 0</xyzOffset>
+          <rpyOffset>0 0 0</rpyOffset>
+        </plugin>
+      </sensor>
+    </link>
+
+    <joint name="mid360_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>mid360_link</child>
+    </joint>
+  </model>
+</sdf>

@@ -1,0 +1,103 @@
+<!-- 一键启动 PX4 SITL + Gazebo (iris_mid360) + MAVROS + 纯 FAST-LIO2 + EGO-Planner 仿真
+     请通过 run_sim.sh 启动（自动设置 PX4/Gazebo 环境变量）：
+       bash /home/orangepi/MyWorks/test/sim_px4_fastlio_ego/run_sim.sh
+     无界面快速测试：
+       bash /home/orangepi/MyWorks/test/sim_px4_fastlio_ego/run_sim.sh gui:=false rviz:=false
+-->
+<launch>
+  <arg name="gui" default="true"/>
+  <arg name="rviz" default="true"/>
+  <arg name="world" default="/home/orangepi/MyWorks/test/sim_px4_fastlio_ego/worlds/obstacle_course.world"/>
+  <arg name="sdf" default="/home/orangepi/MyWorks/test/sim_px4_fastlio_ego/models/iris_mid360/model.sdf"/>
+  <arg name="fcu_url" default="udp://:14540@localhost:14557"/>
+
+  <!-- 1. PX4 SITL + Gazebo Classic -->
+  <include file="/home/orangepi/PX4-Autopilot/launch/posix_sitl.launch">
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="world" value="$(arg world)"/>
+    <arg name="sdf" value="$(arg sdf)"/>
+    <arg name="vehicle" value="iris"/>
+    <arg name="x" value="0.0"/>
+    <arg name="y" value="0.0"/>
+    <arg name="z" value="0.1"/>
+  </include>
+
+  <!-- 2. MAVROS -->
+  <include file="$(find mavros)/launch/px4.launch">
+    <arg name="fcu_url" value="$(arg fcu_url)"/>
+    <arg name="gcs_url" value=""/>
+  </include>
+
+  <!-- 3. Gazebo -> Livox Mid-360 + Vision Pose Bridge & Static TF for RViz/EGO -->
+  <node pkg="fast_lio_global" type="sim_bridge.py" name="sim_bridge" output="screen"/>
+  <node pkg="tf2_ros" type="static_transform_publisher" name="tf_world_to_camera_init"
+        args="0 0 0 0 0 0 world camera_init"/>
+  <node pkg="tf2_ros" type="static_transform_publisher" name="tf_planning_to_camera_init"
+        args="0 0 0 0 0 0 planning_map camera_init"/>
+
+  <!-- 4. 纯 FAST-LIO2 (radar_en=false) -->
+  <rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml"/>
+  <param name="feature_extract_enable" type="bool" value="false"/>
+  <param name="point_filter_num" type="int" value="2"/>
+  <param name="max_iteration" type="int" value="3"/>
+  <param name="filter_size_surf" type="double" value="0.3"/>
+  <param name="filter_size_map" type="double" value="0.3"/>
+  <param name="cube_side_length" type="double" value="1000"/>
+  <param name="runtime_pos_log_enable" type="bool" value="false"/>
+  <param name="pcd_save/pcd_save_en" type="bool" value="false"/>
+  <param name="radar/radar_en" type="bool" value="false"/>
+  <param name="offline_bag_path" type="string" value=""/>
+  <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen"/>
+
+  <!-- 5. EGO-Planner 局部规划（使用 FAST-LIO2 /Odometry 与 /cloud_registered） -->
+  <include file="$(find ego_planner)/launch/advanced_param.xml">
+    <arg name="map_size_x_" value="40.0"/>
+    <arg name="map_size_y_" value="30.0"/>
+    <arg name="map_size_z_" value="6.0"/>
+    <arg name="odometry_topic" value="/Odometry"/>
+    <arg name="camera_pose_topic" value="/pcl_render_node/camera_pose"/>
+    <arg name="depth_topic" value="/pcl_render_node/depth"/>
+    <arg name="cloud_topic" value="/cloud_registered"/>
+    <arg name="cx" value="321.04638671875"/>
+    <arg name="cy" value="243.44969177246094"/>
+    <arg name="fx" value="387.229248046875"/>
+    <arg name="fy" value="387.229248046875"/>
+    <arg name="max_vel" value="1.0"/>
+    <arg name="max_acc" value="1.0"/>
+    <arg name="planning_horizon" value="7.5"/>
+    <arg name="flight_type" value="1"/>
+    <arg name="point_num" value="1"/>
+    <arg name="point0_x" value="10.0"/>
+    <arg name="point0_y" value="0.0"/>
+    <arg name="point0_z" value="1.5"/>
+    <arg name="point1_x" value="0.0"/>
+    <arg name="point1_y" value="0.0"/>
+    <arg name="point1_z" value="1.5"/>
+    <arg name="point2_x" value="0.0"/>
+    <arg name="point2_y" value="0.0"/>
+    <arg name="point2_z" value="1.5"/>
+    <arg name="point3_x" value="0.0"/>
+    <arg name="point3_y" value="0.0"/>
+    <arg name="point3_z" value="1.5"/>
+    <arg name="point4_x" value="0.0"/>
+    <arg name="point4_y" value="0.0"/>
+    <arg name="point4_z" value="1.5"/>
+  </include>
+
+  <node pkg="ego_planner" name="traj_server" type="traj_server" output="screen">
+    <remap from="/position_cmd" to="/planning/pos_cmd"/>
+    <remap from="/odom_world" to="/Odometry"/>
+    <param name="traj_server/time_forward" value="1.0" type="double"/>
+  </node>
+
+  <node pkg="waypoint_generator" name="waypoint_generator" type="waypoint_generator" output="screen">
+    <remap from="~odom" to="/Odometry"/>
+    <remap from="~goal" to="/move_base_simple/goal"/>
+    <remap from="~traj_start_trigger" to="/traj_start_trigger"/>
+    <param name="waypoint_type" value="manual-lonely-waypoint"/>
+  </node>
+
+  <!-- 6. 可选 RViz -->
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz"
+        args="-d /home/orangepi/MyWorks/test/integration/mid360_reve/replay_ego.rviz"/>
+</launch>

@@ -20,3 +20,6 @@ __pycache__/
 # TI radar firmware is obtained separately from the vendor.
 /src/ti_radar/ti_mmwave_rospkg/bin/*.bin
 /src/ti_radar/ti_mmwave_rospkg/bin/*.appimage
+
+thesis/
+videos/
