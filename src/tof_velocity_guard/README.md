@@ -148,3 +148,10 @@ roslaunch tof_velocity_guard velocity_limiter.launch
 rosbag record -O limiter.bag /position_cmd /tof/limited_velocity \
   /tof/front /tof/rear /tof/left /tof/right /tf /tf_static
 ```
+
+## STM32 采集板固件与原理图
+
+板载 `STM32F103C8T6` 四路 VL53L0X 固件源码（Linux `arm-none-eabi-gcc` 工程，原生输出上述 `$TOF1` 协议）与硬件原理图已归档在 [`firmware/`](firmware/README.md)：
+
+- 原理图：`firmware/hardware/SCH_Schematic1_2026-12-04.pdf`
+- 编译与烧录说明：见 [`firmware/README.md`](firmware/README.md)（支持 `make -j8` 编译、`make flash` ST-LINK 烧录与 `make flash-uart` 串口烧录）。
