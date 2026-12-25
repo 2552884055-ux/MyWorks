@@ -1,0 +1,50 @@
+# 走廊/管廊在线杂物检测参数配置（纯三维几何，高墙定界 + 低层检物 + 多帧防抖）
+
+# 输入话题（实飞默认 /planning/cloud_registered + /body_odometry；仿真/纯FAST-LIO2可改为 /cloud_registered + /Odometry）
+cloud_topic: "/planning/cloud_registered"
+odom_topic: "/body_odometry"
+
+# 检测处理频率（Hz）：10 Hz 检测（Orange Pi 单核约 15%，响应快）
+process_rate_hz: 10.0
+
+# 滑动窗口拼帧数（世界坐标下拼最近 5 帧≈0.5s，点云更稠密）
+window_frames: 5
+
+# 纵向检测范围（机头前方，单位 m；1.0m 起检安全避开机身/桨叶与雷达盲区）
+x_min: 1.0
+x_max: 5.0
+
+# 地面与墙面自适应估计参数
+ground_center_half_width: 0.40   # 估地面时取走廊中轴带宽半宽 (m)
+ground_percentile: 5.0           # 地面高度取低分位 (%)
+wall_z_min_above_ground: 1.30    # 高处无杂物墙面层下界（高于椅子/纸箱）
+wall_z_max_above_ground: 2.20    # 高处无杂物墙面层上界
+wall_hist_bin_size: 0.03         # 墙面直方图分辨率 (m)
+wall_search_min_y: 0.45          # 左右墙面距机中心最小距离 (m)
+wall_search_max_y: 4.00          # 左右墙面距机中心最大距离 (m)
+wall_fallback_half_width: 1.50   # 未扫到高墙时的回退半宽 (m)
+
+# 低处地物检测盒裁剪参数（紧贴墙面仅内缩 0.10 m，完整保留贴墙纸箱/椅子）
+wall_margin: 0.10                # 距左/右墙内缩余量 (m)，切掉墙面/踢脚线/门把手
+z_min_above_ground: 0.08         # 距地面起检高度 (m)，切掉地面瓷砖
+z_max_above_ground: 1.20         # 距地面上限高度 (m)，切掉门框上沿/壁挂物/天花板
+
+# 体素连通聚类与杂物尺寸门槛（屏蔽小碎点与噪点）
+voxel_size: 0.05                 # 3D 体素网格分辨率 (m)
+cluster_voxel_radius: 2          # 连通邻域半径（体素格数，2格=0.10m）
+min_cluster_voxels: 10           # 最小体素数
+min_cluster_points: 15           # 最小原始点数
+min_height: 0.12                 # 最小高度 dz (m)
+min_max_dim: 0.15                # 最小最大边长 max(dx,dy,dz) (m)
+
+# 多帧时序确认与终端报警节流
+confirm_frames: 6                # 同一世界位置连续检出帧数门槛（大于滑窗 5 帧，10 Hz 下 0.6s 确认，防单帧飞点）
+track_match_radius: 0.50         # 帧间团块匹配半径 (m)
+track_expire_sec: 1.0            # 跟踪目标超时清理 (s)
+alert_print_interval_sec: 1.0    # 终端报警打印最小间隔 (s)，防止刷屏
+
+# Orange Pi 5 Plus 板载喇叭（ES8388）离线语音报警
+audio_alert_en: true             # 是否开启喇叭语音报警（“滴滴 + 注意，前方地面存在杂物”）
+audio_cooldown_sec: 4.5          # 两次语音播报最小间隔 (s)，防止重叠吵闹
+audio_pulse_sink: "alsa_output.platform-es8388-sound.stereo-fallback"
+audio_alsa_device: "plughw:rockchipes8388,0"
