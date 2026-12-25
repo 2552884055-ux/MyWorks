@@ -1,0 +1,65 @@
+<!-- 实飞一键启动文件：Mid-360 + 原生 FAST-LIO2 + body_kinematics + EGO-Planner + 可选 MAVROS/px4ctrl
+     （默认关闭毫米波雷达 / 回环后端 / ToF）
+     用法（未接飞控 / 地面测试）：
+       source /opt/ros/noetic/setup.bash && source /home/ym/Desktop/lhy/MyWorks/devel/setup.bash
+       roslaunch /home/ym/Desktop/lhy/MyWorks/flight/fastlio_ego_live.launch
+     用法（实飞一键启动含 MAVROS + px4ctrl）：
+       roslaunch /home/ym/Desktop/lhy/MyWorks/flight/fastlio_ego_live.launch start_px4:=true fcu_url:=/dev/ttyACM0:921600
+-->
+<launch>
+  <arg name="start_driver" default="true"/>
+  <arg name="start_px4" default="false"/>
+  <arg name="fcu_url" default="/dev/ttyACM0:921600"/>
+  <arg name="ctrl_config" default="$(find px4ctrl)/config/ctrl_param_fpv.yaml"/>
+
+  <arg name="max_vel" default="1.0"/>
+  <arg name="max_acc" default="1.0"/>
+  <arg name="goal_height" default="1.2"/>
+  <arg name="ground_height" default="-0.15"/>
+  <arg name="obstacles_inflation" default="0.25"/>
+  <arg name="map_size_x" default="40.0"/>
+  <arg name="map_size_y" default="40.0"/>
+  <arg name="map_size_z" default="4.0"/>
+  <arg name="rviz" default="false"/>
+
+  <!-- 1. Mid-360 驱动 + 原生 FAST-LIO2 + body_kinematics（关闭毫米波雷达与回环后端） -->
+  <include file="$(find fast_lio_global)/launch/mid360_live.launch">
+    <arg name="start_driver" value="$(arg start_driver)"/>
+    <arg name="radar_en" value="false"/>
+    <arg name="loop_backend" value="false"/>
+  </include>
+
+  <!-- 2. EGO-Planner 局部规划（接入 /body_odometry 与 /planning/cloud_registered） -->
+  <include file="$(find ego_planner)/launch/run_with_fastlio.launch">
+    <arg name="odom_topic" value="/body_odometry"/>
+    <arg name="cloud_topic" value="/planning/cloud_registered"/>
+    <arg name="frame_id" value="planning_map"/>
+    <arg name="position_cmd_topic" value="/position_cmd"/>
+    <arg name="goal_height" value="$(arg goal_height)"/>
+    <arg name="ground_height" value="$(arg ground_height)"/>
+    <arg name="map_size_x" value="$(arg map_size_x)"/>
+    <arg name="map_size_y" value="$(arg map_size_y)"/>
+    <arg name="map_size_z" value="$(arg map_size_z)"/>
+    <arg name="max_vel" value="$(arg max_vel)"/>
+    <arg name="max_acc" value="$(arg max_acc)"/>
+  </include>
+  <param name="/ego_planner_node/grid_map/obstacles_inflation" type="double" value="$(arg obstacles_inflation)"/>
+
+  <!-- 3. MAVROS + px4ctrl（不重复启动 EGO，不启用 ToF，统一使用水平 /body_odometry） -->
+  <include if="$(arg start_px4)" file="$(find px4ctrl)/launch/run_with_fastlio.launch">
+    <arg name="fcu_url" value="$(arg fcu_url)"/>
+    <arg name="ctrl_config" value="$(arg ctrl_config)"/>
+    <arg name="start_ego" value="false"/>
+    <arg name="start_serial" value="false"/>
+    <arg name="tof_enabled" value="false"/>
+    <arg name="precision_land_enabled" value="false"/>
+    <arg name="odom_topic" value="/body_odometry"/>
+    <arg name="goal_height" value="$(arg goal_height)"/>
+  </include>
+
+  <!-- 4. 可选地面站 RViz -->
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz"
+        args="-d /home/ym/Desktop/lhy/MyWorks/test/integration/mid360_reve/replay_ego.rviz">
+    <env name="DISABLE_ROS1_EOL_WARNINGS" value="1"/>
+  </node>
+</launch>

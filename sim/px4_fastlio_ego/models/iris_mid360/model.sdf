@@ -5,8 +5,9 @@
       <uri>model://iris</uri>
     </include>
 
+    <!-- 与实机 mid360.yaml 的 body_kinematics 完全一致：180° 偏航反装 + 机头前倾 25° (sxyz) -->
     <link name="mid360_link">
-      <pose>0 0 0.08 0 0 0</pose>
+      <pose>-0.00875224 -0.02329 0.04225897 0.0 -0.436332313 3.141592654</pose>
       <inertial>
         <mass>0.05</mass>
         <inertia>
@@ -28,8 +29,9 @@
       </visual>
 
       <!-- 3D Multi-Ring LiDAR (360 deg horizontal, -7 to +52 deg vertical, 10 Hz) -->
+      <!-- 偏移量与实机 mid360.yaml 的 mapping/extrinsic_T 反向精确对应 -->
       <sensor name="mid360_lidar" type="ray">
-        <pose>0 0 0.02 0 0 0</pose>
+        <pose>0.011 0.02329 -0.04412 0 0 0</pose>
         <visualize>false</visualize>
         <update_rate>10</update_rate>
         <ray>

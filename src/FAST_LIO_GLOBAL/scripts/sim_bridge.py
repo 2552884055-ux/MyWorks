@@ -1,1 +1,0 @@
-/home/orangepi/MyWorks/test/sim_px4_fastlio_ego/scripts/sim_bridge.py

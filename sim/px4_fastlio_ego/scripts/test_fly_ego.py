@@ -33,7 +33,7 @@ class EgoSitlFlyer:
         rospy.Subscriber("/mavros/state", State, self.cb_state, queue_size=5)
         rospy.Subscriber("/mavros/statustext/recv", StatusText, lambda m: print(f"  [PX4] {m.text}", flush=True), queue_size=10)
         rospy.Subscriber("/mavros/local_position/pose", PoseStamped, self.cb_px4, queue_size=10)
-        rospy.Subscriber("/Odometry", Odometry, self.cb_lio, queue_size=10)
+        rospy.Subscriber("/body_odometry", Odometry, self.cb_lio, queue_size=10)
         rospy.Subscriber("/planning/pos_cmd", PositionCommand, self.cb_cmd, queue_size=10)
 
         rospy.wait_for_service("/mavros/cmd/arming", timeout=20.0)
@@ -131,7 +131,7 @@ class EgoSitlFlyer:
         # 3. Send Goal (10.0, 0.0, 1.5) past obstacle pillars p1(4.0, 0.5) & p2(7.5, -1.8)
         goal = PoseStamped()
         goal.header.stamp = rospy.Time.now()
-        goal.header.frame_id = "world"
+        goal.header.frame_id = "planning_map"
         goal.pose.position.x = 10.0
         goal.pose.position.y = 0.0
         goal.pose.position.z = 1.5

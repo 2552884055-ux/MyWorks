@@ -5,7 +5,7 @@ Simulation bridge for PX4 SITL + Gazebo + FAST-LIO2 + EGO-Planner:
        -> /livox/lidar (livox_ros_driver2/CustomMsg)
   2. /sim/imu (sensor_msgs/Imu in m/s^2)
        -> /livox/imu (sensor_msgs/Imu in g units, matching Mid-360 driver)
-  3. /Odometry (nav_msgs/Odometry from FAST-LIO2)
+  3. /body_odometry (nav_msgs/Odometry from body_kinematics in horizontal planning_map)
        -> /mavros/vision_pose/pose (geometry_msgs/PoseStamped for PX4 EKF2)
 """
 import math
@@ -26,8 +26,8 @@ class SimBridge:
 
         rospy.Subscriber("/sim/lidar_pc", PointCloud, self.cb_lidar, queue_size=2)
         rospy.Subscriber("/sim/imu", Imu, self.cb_imu, queue_size=50)
-        rospy.Subscriber("/Odometry", Odometry, self.cb_odom, queue_size=10)
-        rospy.loginfo("[sim_bridge] Started: /sim/lidar_pc -> /livox/lidar, /sim/imu -> /livox/imu, /Odometry -> /mavros/vision_pose/pose")
+        rospy.Subscriber("/body_odometry", Odometry, self.cb_odom, queue_size=10)
+        rospy.loginfo("[sim_bridge] Started: /sim/lidar_pc -> /livox/lidar, /sim/imu -> /livox/imu, /body_odometry -> /mavros/vision_pose/pose")
 
     def cb_imu(self, msg: Imu):
         out = Imu()

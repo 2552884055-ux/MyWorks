@@ -11,14 +11,14 @@ env["ROS_IP"] = "127.0.0.1"
 
 log_f = open("/tmp/sim_verify.log", "w")
 p = subprocess.Popen(
-    ["bash", "/home/orangepi/MyWorks/test/sim_px4_fastlio_ego/run_sim.sh", "-p", "11721", "gui:=false", "rviz:=false"],
+    ["bash", "/home/ym/Desktop/lhy/MyWorks/sim/px4_fastlio_ego/run_sim.sh", "-p", "11721", "gui:=false", "rviz:=false"],
     env=env, stdout=log_f, stderr=subprocess.STDOUT, preexec_fn=os.setsid
 )
 
 print("Waiting 22s for PX4 SITL + Gazebo + MAVROS + FAST-LIO2 + EGO-Planner to boot...", flush=True)
 time.sleep(22.0)
 
-setup = "source /opt/ros/noetic/setup.bash && source /home/orangepi/MyWorks/devel/setup.bash"
+setup = "source /opt/ros/noetic/setup.bash && source /home/ym/Desktop/lhy/MyWorks/devel/setup.bash"
 check_py = """
 import rospy
 from mavros_msgs.msg import State

@@ -1,0 +1,94 @@
+<!-- 一键启动 PX4 SITL + Gazebo (iris_mid360) + MAVROS + 纯 FAST-LIO2 + EGO-Planner 仿真
+     请通过 run_sim.sh 启动（自动设置 PX4/Gazebo 环境变量）：
+       bash /home/ym/Desktop/lhy/MyWorks/sim/px4_fastlio_ego/run_sim.sh
+     无界面快速测试：
+       bash /home/ym/Desktop/lhy/MyWorks/sim/px4_fastlio_ego/run_sim.sh gui:=false rviz:=false
+-->
+<launch>
+  <arg name="gui" default="true"/>
+  <arg name="rviz" default="true"/>
+  <arg name="use_px4ctrl" default="false"/>
+  <arg name="world" default="/home/ym/Desktop/lhy/MyWorks/sim/px4_fastlio_ego/worlds/obstacle_course.world"/>
+  <arg name="sdf" default="/home/ym/Desktop/lhy/MyWorks/sim/px4_fastlio_ego/models/iris_mid360/model.sdf"/>
+  <arg name="fcu_url" default="udp://:14540@localhost:14557"/>
+
+  <!-- 1. PX4 SITL + Gazebo Classic -->
+  <include file="/home/ym/PX4-Autopilot/launch/posix_sitl.launch">
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="world" value="$(arg world)"/>
+    <arg name="sdf" value="$(arg sdf)"/>
+    <arg name="vehicle" value="iris"/>
+    <arg name="x" value="0.0"/>
+    <arg name="y" value="0.0"/>
+    <arg name="z" value="0.1"/>
+  </include>
+
+  <!-- 2. MAVROS -->
+  <include file="$(find mavros)/launch/px4.launch">
+    <arg name="fcu_url" value="$(arg fcu_url)"/>
+    <arg name="gcs_url" value=""/>
+  </include>
+
+  <!-- 3. Body Kinematics (planning_map -> base_link); sim_bridge.py 由 sim/px4_fastlio_ego/run_sim.sh 独立启动 -->
+  <node pkg="fast_lio_global" type="body_kinematics.py" name="body_kinematics" output="screen"/>
+  <node pkg="tf2_ros" type="static_transform_publisher" name="tf_world_to_camera_init"
+        args="0 0 0 0 0 0 world camera_init"/>
+
+  <!-- 4. 纯 FAST-LIO2 (radar_en=false)，100% 复用实机 mid360.yaml 与 mid360_live.launch 参数 -->
+  <rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml"/>
+  <param name="feature_extract_enable" type="bool" value="false"/>
+  <param name="point_filter_num" type="int" value="3"/>
+  <param name="max_iteration" type="int" value="3"/>
+  <param name="filter_size_surf" type="double" value="0.5"/>
+  <param name="filter_size_map" type="double" value="0.5"/>
+  <param name="cube_side_length" type="double" value="1000"/>
+  <param name="runtime_pos_log_enable" type="bool" value="false"/>
+  <param name="pcd_save/pcd_save_en" type="bool" value="false"/>
+  <param name="publish/path_en" type="bool" value="true"/>
+  <param name="publish/scan_publish_en" type="bool" value="true"/>
+  <param name="publish/dense_publish_en" type="bool" value="true"/>
+  <param name="radar/radar_en" type="bool" value="false"/>
+  <param name="offline_bag_path" type="string" value=""/>
+  <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="screen"/>
+
+  <!-- 5. EGO-Planner 局部规划（与 replay_ego_rviz.launch 一致，接入 /body_odometry 与 /planning/cloud_registered） -->
+  <include file="$(find ego_planner)/launch/run_with_fastlio.launch">
+    <arg name="odom_topic" value="/body_odometry"/>
+    <arg name="cloud_topic" value="/planning/cloud_registered"/>
+    <arg name="frame_id" value="planning_map"/>
+    <arg name="position_cmd_topic" value="/planning/pos_cmd"/>
+    <arg name="goal_height" value="1.5"/>
+    <arg name="ground_height" value="0.05"/>
+    <arg name="map_size_x" value="40.0"/>
+    <arg name="map_size_y" value="30.0"/>
+    <arg name="map_size_z" value="6.0"/>
+    <arg name="max_vel" value="1.0"/>
+    <arg name="max_acc" value="1.0"/>
+    <arg name="planning_horizon" value="7.5"/>
+  </include>
+  <!-- 截断虚拟天花板 (virtual_ceil_height=2.5m) 仅用于 RViz 俯视透视展示，不影响底层避障 -->
+  <param name="/ego_planner_node/grid_map/visualization_truncate_height" type="double" value="2.3"/>
+  <!-- 增大障碍物膨胀半径以匹配 Gazebo iris 机身含桨尺寸，避免擦碰柱子 -->
+  <param name="/ego_planner_node/grid_map/obstacles_inflation" type="double" value="0.35"/>
+
+  <!-- 6. 可选：接入真实 px4ctrl（用于演练遥控器 CH5/CH6 开关接管全流程） -->
+  <node if="$(arg use_px4ctrl)" pkg="px4ctrl" type="px4ctrl_node" name="px4ctrl" output="screen">
+    <param name="odom_twist_in_body_frame" value="true"/>
+    <param name="precision_land_enabled" value="false"/>
+    <remap from="~odom" to="/body_odometry"/>
+    <remap from="~cmd" to="/planning/pos_cmd"/>
+    <rosparam command="load" file="$(find px4ctrl)/config/ctrl_param_fpv.yaml"/>
+    <param name="use_bodyrate_ctrl" value="false"/>
+    <param name="auto_takeoff_land/enable" value="false"/>
+    <param name="auto_takeoff_land/enable_auto_arm" value="false"/>
+    <param name="auto_takeoff_land/no_RC" value="false"/>
+    <param name="tof/enabled" type="bool" value="false"/>
+    <param name="thrust_model/hover_percentage" value="0.56"/>
+  </node>
+
+  <!-- 7. 可选 RViz（与 replay_ego.rviz 布局一致，默认开启点云地图显示） -->
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz"
+        args="-d /home/ym/Desktop/lhy/MyWorks/sim/px4_fastlio_ego/sim_ego.rviz">
+    <env name="DISABLE_ROS1_EOL_WARNINGS" value="1"/>
+  </node>
+</launch>
