@@ -38,9 +38,14 @@ ASM_SRCS := Drivers/CMSIS/startup_stm32f10x_md.s
 
 OBJS := $(addprefix $(BUILD_DIR)/,$(C_SRCS:.c=.o) $(ASM_SRCS:.s=.o))
 
-.PHONY: all clean flash flash-openocd flash-uart
+.PHONY: all release clean flash flash-openocd flash-uart
 
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin $(BUILD_DIR)/$(TARGET).hex
+
+release: all
+	@mkdir -p release
+	cp -f $(BUILD_DIR)/$(TARGET).bin $(BUILD_DIR)/$(TARGET).hex release/
+	@echo "Release updated: release/$(TARGET).bin & release/$(TARGET).hex"
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
@@ -60,15 +65,15 @@ $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O ihex $< $@
 
-flash: $(BUILD_DIR)/$(TARGET).bin
-	st-flash --reset write $< 0x08000000
+flash: release
+	st-flash --reset write release/$(TARGET).bin 0x08000000
 
-flash-openocd: $(BUILD_DIR)/$(TARGET).hex
+flash-openocd: release
 	openocd -f interface/stlink.cfg -f target/stm32f1x.cfg \
-	  -c "program $< verify reset exit"
+	  -c "program release/$(TARGET).hex verify reset exit"
 
-flash-uart: $(BUILD_DIR)/$(TARGET).bin
-	stm32flash -w $< -v -g 0x0 $${PORT:-/dev/ttyUSB0}
+flash-uart: release
+	stm32flash -w release/$(TARGET).bin -v -g 0x0 $${PORT:-/dev/ttyUSB0}
 
 clean:
 	rm -rf $(BUILD_DIR)

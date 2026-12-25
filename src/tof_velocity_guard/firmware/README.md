@@ -44,22 +44,24 @@ sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-n
 ### 编译固件
 ```bash
 cd ~/MyWorks/src/tof_velocity_guard/firmware
-make -j8
-# 生成 build/VL53L0X_Quad.elf / .bin / .hex（约 15 KB Flash / 4.4 KB RAM）
+make -j8 release
+# 一键编译并自动同步成品 VL53L0X_Quad.bin / .hex 到 release/（约 15 KB Flash / 4.4 KB RAM）
 ```
 
-### 烧录固件
+### 一键编译 + 同步 `release/` + 烧录
+以下命令均会自动执行 **编译 → 搬移 `.bin/.hex` 到 `release/` → 烧录**：
+
 - **方式一：ST-LINK SWD 烧录（推荐）**  
   将 ST-LINK 接到板子 `H7`（`3.3V / GND / SWDIO / SWCLK`），执行：
   ```bash
-  make flash          # 使用 st-flash 烧录并复位
+  make -C ~/MyWorks/src/tof_velocity_guard/firmware -j8 flash          # 编译 + 搬移 + st-flash 烧录并复位
   # 或
-  make flash-openocd  # 使用 OpenOCD 烧录并校验复位
+  make -C ~/MyWorks/src/tof_velocity_guard/firmware -j8 flash-openocd  # 编译 + 搬移 + OpenOCD 烧录并校验复位
   ```
 - **方式二：USB-C 串口 ISP 烧录（无 ST-LINK 时备用）**  
   因原理图 `BOOT0` 默认经 `R34` 接地，需先用数据 Type-C 线连接电脑确认出现 `/dev/ttyUSB0`，再将 `R34` 靠 STM32 第 44 脚（`BOOT0`）一端临时搭接 `3.3V` 并按一下 `SW1` 复位进入 Bootloader，然后执行：
   ```bash
-  make flash-uart     # 默认 /dev/ttyUSB0，可指定 PORT=/dev/ttyUSB1 make flash-uart
+  make -C ~/MyWorks/src/tof_velocity_guard/firmware -j8 flash-uart     # 默认 /dev/ttyUSB0，可加 PORT=/dev/ttyUSB1
   ```
   烧录完成后撤掉 `BOOT0` 短接，再按一次 `SW1` 复位即正常运行。
 
