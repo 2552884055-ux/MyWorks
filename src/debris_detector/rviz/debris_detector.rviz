@@ -126,12 +126,29 @@ Visualization Manager:
     - Class: rviz/MarkerArray
       Enabled: true
       Marker Topic: /debris/markers
-      Name: Debris Red 3D Boxes (/debris/markers)
+      Name: Debris & Aisle Markers (/debris/markers)
       Namespaces:
+        aisle_boundary: true
         debris_cube_fill: true
         debris_cube_outline: true
+        debris_text: true
+        detector_status: true
+        inspect_roi: true
       Queue Size: 5
       Value: true
+    - Alpha: 1
+      Class: rviz/PointCloud2
+      Color: 255; 70; 30
+      Color Transformer: FlatColor
+      Decay Time: 0
+      Enabled: false
+      Name: Debug Debris Points (/debris/points)
+      Queue Size: 2
+      Size (Pixels): 4
+      Style: Points
+      Topic: /debris/points
+      Use Fixed Frame: true
+      Value: false
   Enabled: true
   Global Options:
     Background Color: 28; 32; 38

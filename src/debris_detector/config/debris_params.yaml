@@ -17,8 +17,8 @@ x_max: 5.0
 # 地面与高结构（大型设备/墙面）自适应参数
 ground_center_half_width: 0.40   # 估地面时取机头前方中轴带宽半宽 (m)
 ground_percentile: 5.0           # 地面高度取低分位 (%)
-use_parallel_wall_crop: false    # false=仓库3×3设备阵列/任意航向模式（推荐）；true=窄直走廊1D平行墙裁剪
-inspect_half_width: 2.00         # 任意航向模式下的横向巡检半宽 (m)，3m 过道设 2.0m 覆盖偏航与转角
+use_parallel_wall_crop: false    # false=自适应过道/3×3仓库任意航向模式（推荐）；true=窄直走廊1D平行墙裁剪
+inspect_half_width: 2.50         # 自适应横向巡检最大半宽上限 (m)（2m走廊/3m仓库自动贴墙截断，宽隧道避开路缘石）
 wall_z_min_above_ground: 1.25    # 高结构层下界（约 2m 高大型设备/墙体上半部，高于 1.2m 地面杂物）
 wall_z_max_above_ground: 2.20    # 高结构层上界
 wall_hist_bin_size: 0.03         # 平行墙模式直方图分辨率 (m)

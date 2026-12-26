@@ -42,7 +42,7 @@ class CorridorDebrisDetector:
         self.gnd_half_w = float(rospy.get_param("~ground_center_half_width", 0.40))
         self.gnd_pct = float(rospy.get_param("~ground_percentile", 5.0))
         self.use_parallel_wall_crop = bool(rospy.get_param("~use_parallel_wall_crop", False))
-        self.inspect_half_w = float(rospy.get_param("~inspect_half_width", 2.00))
+        self.inspect_half_w = float(rospy.get_param("~inspect_half_width", 2.50))
         self.wall_z_min = float(rospy.get_param("~wall_z_min_above_ground", 1.25))
         self.wall_z_max = float(rospy.get_param("~wall_z_max_above_ground", 2.20))
         self.wall_bin = float(rospy.get_param("~wall_hist_bin_size", 0.03))
@@ -294,6 +294,75 @@ class CorridorDebrisDetector:
         pad = max(1, int(round(self.wall_margin / cell)))
         wall_mask = self._dilate_2d(wall_raw, pad)
 
+        # Center-outward per-row ray-stop on wall_mask: automatically adapts to 2m corridors,
+        # 3m 3x3 warehouse aisles (at any yaw/turn), and 7m wide tunnels with zero width tuning!
+        iy_c = int(np.clip(round((0.0 - y0) / cell), 0, ny - 1))
+        blocked_left = np.maximum.accumulate(wall_mask[:, iy_c:], axis=1)
+        blocked_right = np.maximum.accumulate(wall_mask[:, : iy_c + 1][:, ::-1], axis=1)[:, ::-1]
+        blocked = np.empty_like(wall_mask, dtype=bool)
+        blocked[:, : iy_c + 1] = blocked_right
+        blocked[:, iy_c:] = blocked_left
+
+        # Extract inner boundary cells & adaptive green ROI polygon for RViz visualization
+        boundary_w = None
+        roi_poly_w = None
+        if self.pub_markers.get_num_connections() > 0:
+            if np.any(wall_mask):
+                inner = np.zeros_like(wall_mask, dtype=bool)
+                inner[1:-1, 1:-1] = (
+                    wall_mask[1:-1, 1:-1]
+                    & wall_mask[:-2, 1:-1]
+                    & wall_mask[2:, 1:-1]
+                    & wall_mask[1:-1, :-2]
+                    & wall_mask[1:-1, 2:]
+                )
+                edge_mask = wall_mask & ~inner
+                eix, eiy = np.nonzero(edge_mask)
+                if len(eix) > 0:
+                    elx = x0 + (eix + 0.5) * cell
+                    ely = y0 + (eiy + 0.5) * cell
+                    in_view = (elx >= self.x_min) & (elx <= self.x_max) & (ely >= y_min_roi - 0.3) & (ely <= y_max_roi + 0.3)
+                    if np.any(in_view):
+                        elx = elx[in_view]
+                        ely = ely[in_view]
+                        ewx = ox + cy * elx - sy * ely
+                        ewy = oy + sy * elx + cy * ely
+                        boundary_w = (elx, ely, ewx, ewy)
+
+            # Build adaptive green inspection polygon along X (sampled every 0.20m)
+            xs_poly, yr_poly, yl_poly = [], [], []
+            iy_lo = max(0, int(math.floor((y_min_roi - y0) / cell)))
+            iy_hi = min(ny - 1, int(math.ceil((y_max_roi - y0) / cell)))
+            ix_start = max(0, int(math.floor((self.x_min - x0) / cell)))
+            ix_end = min(nx - 1, int(math.ceil((self.x_max - x0) / cell)))
+            for ix in range(ix_start, ix_end + 1, 4):
+                row_free = ~blocked[ix]
+                # Leftmost free cell from center up to iy_hi
+                left_slice = row_free[iy_c : iy_hi + 1]
+                n_l = int(np.argmin(left_slice)) if not np.all(left_slice) else len(left_slice)
+                yl_val = min(y_max_roi, y0 + (iy_c + max(0, n_l - 1) + 0.5) * cell)
+                # Rightmost free cell from center down to iy_lo
+                right_slice = row_free[iy_lo : iy_c + 1][::-1]
+                n_r = int(np.argmin(right_slice)) if not np.all(right_slice) else len(right_slice)
+                yr_val = max(y_min_roi, y0 + (iy_c - max(0, n_r - 1) + 0.5) * cell)
+                xs_poly.append(x0 + (ix + 0.5) * cell)
+                yr_poly.append(yr_val)
+                yl_poly.append(yl_val)
+            if len(xs_poly) >= 2:
+                # Light 3-point median smooth for clean visual contour
+                def med3(vals):
+                    if len(vals) < 3:
+                        return vals
+                    return [vals[0]] + [sorted(vals[i - 1 : i + 2])[1] for i in range(1, len(vals) - 1)] + [vals[-1]]
+                yr_s = med3(yr_poly)
+                yl_s = med3(yl_poly)
+                poly_local = (
+                    [(x, y) for x, y in zip(xs_poly, yr_s)]
+                    + [(x, y) for x, y in zip(reversed(xs_poly), reversed(yl_s))]
+                    + [(xs_poly[0], yr_s[0])]
+                )
+                roi_poly_w = poly_local
+
         # 3. Extract low candidate points inside lateral inspection bounds (relative to sloped ground)
         m_low = (
             (pts_loc[:, 0] >= self.x_min)
@@ -305,13 +374,13 @@ class CorridorDebrisDetector:
         )
         low_pts = pts_loc[m_low]
         if len(low_pts) == 0:
-            return low_pts
+            return low_pts, boundary_w, roi_poly_w
 
-        # 4. Remove any low point whose (x, y) overlaps a dilated high-wall/pillar/corner cell
+        # 4. Keep only low points inside reachable free aisle (removes walls/equipment & anything behind them)
         lix = np.clip(np.floor((low_pts[:, 0] - x0) / cell).astype(np.int32), 0, nx - 1)
         liy = np.clip(np.floor((low_pts[:, 1] - y0) / cell).astype(np.int32), 0, ny - 1)
-        keep = ~wall_mask[lix, liy]
-        return low_pts[keep]
+        keep = ~blocked[lix, liy]
+        return low_pts[keep], boundary_w, roi_poly_w
 
     def _estimate_walls(self, pts_local, z_rel):
         """Use high clutter-free wall band (1.3-2.2m above sloped ground) to locate left/right walls."""
@@ -467,15 +536,15 @@ class CorridorDebrisDetector:
         if not np.any(m_roi):
             self.pub_alert.publish(Bool(data=False))
             self._publish_debris_points(np.empty((0, 3), dtype=np.float32), msg.header.stamp, ox, oy, cy, sy)
-            self._publish_markers([], msg.header.stamp, ox, oy, cy, sy, 0.0, 0.0, 0.0)
+            self._publish_markers([], msg.header.stamp, ox, oy, oz, cy, sy, 0.0, 0.0, (0.0, 0.0, 0.0), None, None, False)
             return
         pts_loc = np.column_stack((lx[m_roi], ly[m_roi], lz[m_roi]))
 
         # 1. Estimate robust 2D ground plane z_gnd(x, y) = ax*x + ay*y + b (handles ramps + lateral camber/roll)
-        g_ax, g_ay, g_intercept = self._estimate_ground_plane(pts_loc, self.inspect_half_w)
+        g_ax, g_ay, g_intercept = self._estimate_ground_plane(pts_loc, min(self.inspect_half_w, 2.0))
         z_rel = pts_loc[:, 2] - (g_ax * pts_loc[:, 0] + g_ay * pts_loc[:, 1] + g_intercept)
 
-        # 2. Lateral ROI bounds: heading-independent swath (3x3 warehouse) OR optional 1D parallel-wall crop
+        # 2. Lateral ROI bounds: adaptive free-aisle expansion up to inspect_half_w (or optional 1D parallel-wall crop)
         if self.use_parallel_wall_crop:
             y_left, y_right = self._estimate_walls(pts_loc, z_rel)
             if y_left - y_right < 0.5:
@@ -486,15 +555,18 @@ class CorridorDebrisDetector:
             y_right, y_left = -self.inspect_half_w, self.inspect_half_w
             y_min_roi, y_max_roi = y_right, y_left
 
-        # 3. Crop low debris layer & subtract 2D high-structure mask (with 2.5s world-frame memory)
-        deb_pts = self._filter_by_high_wall_mask(pts_loc, z_rel, y_min_roi, y_max_roi, ox, oy, cy, sy, now)
+        # 3. Crop low debris layer & subtract 2D high-structure mask with center-outward free-aisle adaptation
+        deb_pts, boundary_w, roi_poly_w = self._filter_by_high_wall_mask(
+            pts_loc, z_rel, y_min_roi, y_max_roi, ox, oy, cy, sy, now
+        )
+        gnd_plane = (g_ax, g_ay, g_intercept)
 
-        # Turn guard: during fast yaw turns, keep updating high-wall memory above,
+        # Turn guard: during fast yaw turns, keep updating high-wall memory & boundary display above,
         # but suppress debris confirmation to prevent rotational smear / newly-exposed wall false alarms.
         if self.max_turn_yaw_rate > 0.0 and yaw_rate > self.max_turn_yaw_rate:
             self.pub_alert.publish(Bool(data=False))
             self._publish_debris_points(np.empty((0, 3), dtype=np.float32), msg.header.stamp, ox, oy, cy, sy)
-            self._publish_markers([], msg.header.stamp, ox, oy, cy, sy, y_right, y_left, g_intercept)
+            self._publish_markers([], msg.header.stamp, ox, oy, oz, cy, sy, y_min_roi, y_max_roi, gnd_plane, boundary_w, roi_poly_w, True)
             return
 
         # 4. Voxel connected-component clustering + size filter
@@ -555,7 +627,7 @@ class CorridorDebrisDetector:
         has_debris = len(confirmed) > 0
         self.pub_alert.publish(Bool(data=has_debris))
         self._publish_debris_points(deb_pts, msg.header.stamp, ox, oy, cy, sy)
-        self._publish_markers(confirmed, msg.header.stamp, ox, oy, cy, sy, y_right, y_left, g_intercept)
+        self._publish_markers(confirmed, msg.header.stamp, ox, oy, oz, cy, sy, y_min_roi, y_max_roi, gnd_plane, boundary_w, roi_poly_w, False)
 
         has_new = False
         if has_debris:
@@ -651,13 +723,91 @@ class CorridorDebrisDetector:
         pts_w = np.column_stack((wx, wy, wz)).astype(np.float32)
         self.pub_debris_pts.publish(pc2.create_cloud_xyz32(hdr, pts_w.tolist()))
 
-    def _publish_markers(self, confirmed, stamp, ox, oy, cy, sy, y_right, y_left, z_gnd):
+    def _publish_markers(self, confirmed, stamp, ox, oy, oz, cy, sy, y_min_roi, y_max_roi, gnd_plane, boundary_w, roi_poly_w=None, turn_paused=False):
         ma = MarkerArray()
         life = rospy.Duration(max(1.5, 1.5 * self.proc_interval))
+        g_ax, g_ay, g_b = gnd_plane
 
         clear_m = Marker()
         clear_m.action = Marker.DELETEALL
         ma.markers.append(clear_m)
+
+        # 0. Detector status label floating above UAV (SCANNING / TURN PAUSE / DEBRIS!)
+        st_m = Marker()
+        st_m.header.frame_id = self.frame_id
+        st_m.header.stamp = stamp
+        st_m.ns = "detector_status"
+        st_m.id = 0
+        st_m.type = Marker.TEXT_VIEW_FACING
+        st_m.action = Marker.ADD
+        st_m.pose.position = Point(ox, oy, oz + 0.65)
+        st_m.pose.orientation.w = 1.0
+        st_m.scale.z = 0.28
+        st_m.color.a = 1.0
+        if turn_paused:
+            st_m.text = "TURN PAUSE"
+            st_m.color.r, st_m.color.g, st_m.color.b = 1.0, 0.85, 0.15
+        elif confirmed:
+            st_m.text = f"DEBRIS! ({len(confirmed)})"
+            st_m.color.r, st_m.color.g, st_m.color.b = 1.0, 0.15, 0.10
+        else:
+            st_m.text = "SCANNING"
+            st_m.color.r, st_m.color.g, st_m.color.b = 0.20, 0.92, 0.40
+        st_m.lifetime = life
+        ma.markers.append(st_m)
+
+        # 0A. Adaptive green polygon on fitted 2D ground plane (auto-hugs 2m corridor / 3m warehouse / 7m tunnel!)
+        if y_max_roi > y_min_roi:
+            roi_m = Marker()
+            roi_m.header.frame_id = self.frame_id
+            roi_m.header.stamp = stamp
+            roi_m.ns = "inspect_roi"
+            roi_m.id = 0
+            roi_m.type = Marker.LINE_STRIP
+            roi_m.action = Marker.ADD
+            roi_m.pose.orientation.w = 1.0
+            roi_m.scale.x = 0.03
+            roi_m.color.r = 0.15
+            roi_m.color.g = 0.92
+            roi_m.color.b = 0.35
+            roi_m.color.a = 0.85
+            roi_m.lifetime = life
+            pts_poly = roi_poly_w if roi_poly_w else (
+                (self.x_min, y_min_roi),
+                (self.x_max, y_min_roi),
+                (self.x_max, y_max_roi),
+                (self.x_min, y_max_roi),
+                (self.x_min, y_min_roi),
+            )
+            for lx_c, ly_c in pts_poly:
+                wx_c = ox + cy * lx_c - sy * ly_c
+                wy_c = oy + sy * lx_c + cy * ly_c
+                wz_c = g_ax * lx_c + g_ay * ly_c + g_b + 0.05
+                roi_m.points.append(Point(wx_c, wy_c, wz_c))
+            ma.markers.append(roi_m)
+
+        # 0B. Bright cyan contour showing detected aisle/equipment/wall boundaries (inner edge of 2D wall_mask)
+        if boundary_w:
+            elx, ely, ewx, ewy = boundary_w
+            bm = Marker()
+            bm.header.frame_id = self.frame_id
+            bm.header.stamp = stamp
+            bm.ns = "aisle_boundary"
+            bm.id = 0
+            bm.type = Marker.CUBE_LIST
+            bm.action = Marker.ADD
+            bm.pose.orientation.w = 1.0
+            bm.scale.x = 0.055
+            bm.scale.y = 0.055
+            bm.scale.z = 0.08
+            bm.color.r = 0.05
+            bm.color.g = 0.85
+            bm.color.b = 1.0
+            bm.color.a = 0.85
+            bm.lifetime = life
+            ewz = g_ax * elx + g_ay * ely + g_b + 0.10
+            bm.points = [Point(float(x), float(y), float(z)) for x, y, z in zip(ewx, ewy, ewz)]
+            ma.markers.append(bm)
 
         # Draw a red 3D wireframe bounding cube + light translucent fill tightly hugging each confirmed debris
         cube_edges = (
@@ -723,6 +873,27 @@ class CorridorDebrisDetector:
                 wire_m.points.append(corners[a])
                 wire_m.points.append(corners[b])
             ma.markers.append(wire_m)
+
+            # 3. Compact distance & side label floating above each red cube
+            lx_c, ly_c, _ = tr["local_pos"]
+            side = "L" if ly_c >= 0 else "R"
+            txt_m = Marker()
+            txt_m.header.frame_id = self.frame_id
+            txt_m.header.stamp = stamp
+            txt_m.ns = "debris_text"
+            txt_m.id = idx + 1
+            txt_m.type = Marker.TEXT_VIEW_FACING
+            txt_m.action = Marker.ADD
+            txt_m.pose.position = Point(cx, cy_w, cz + hz + 0.24)
+            txt_m.pose.orientation.w = 1.0
+            txt_m.scale.z = 0.24
+            txt_m.color.r = 1.0
+            txt_m.color.g = 0.92
+            txt_m.color.b = 0.25
+            txt_m.color.a = 1.0
+            txt_m.text = f"{lx_c:.1f}m {side}{abs(ly_c):.1f}m"
+            txt_m.lifetime = life
+            ma.markers.append(txt_m)
 
         self.pub_markers.publish(ma)
 
