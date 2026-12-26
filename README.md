@@ -16,7 +16,7 @@
 在 Ubuntu 20.04 和 ROS Noetic 环境中，准备 Catkin、C++ 和 Fortran 编译器、PCL、Eigen、Livox SDK2 与 `catkin_simple`，具体依赖见各包的 `package.xml` 和 `CMakeLists.txt`。SDK2 和 Catkin 扩展需能被 CMake 找到。
 
 ```bash
-git clone https://github.com/2552884055-ux/MyWorks.git
+git clone https://github.com/OrangeSea-Liu/MyWorks.git
 cd MyWorks
 source /opt/ros/noetic/setup.bash
 test -e src/CMakeLists.txt || catkin_init_workspace src
