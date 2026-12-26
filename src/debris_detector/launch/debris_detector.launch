@@ -1,8 +1,8 @@
 <!-- 走廊/管廊在线杂物检测一键启动：
      实飞/带 body_kinematics 回放：
-       roslaunch corridor_debris_detector debris_detector.launch
+       roslaunch debris_detector debris_detector.launch
      隧道/离线包带 RViz 直观查看：
-       roslaunch corridor_debris_detector debris_detector.launch \
+       roslaunch debris_detector debris_detector.launch \
          cloud_topic:=/cloud_registered odom_topic:=/Odometry rviz:=true
 -->
 <launch>
@@ -11,13 +11,13 @@
   <arg name="wall_margin" default="0.10"/>
   <arg name="rviz" default="false"/>
 
-  <node pkg="corridor_debris_detector" type="debris_detector_node.py" name="corridor_debris_detector" output="screen">
-    <rosparam command="load" file="$(find corridor_debris_detector)/config/debris_params.yaml"/>
+  <node pkg="debris_detector" type="debris_detector_node.py" name="debris_detector" output="screen">
+    <rosparam command="load" file="$(find debris_detector)/config/debris_params.yaml"/>
     <param name="cloud_topic" value="$(arg cloud_topic)"/>
     <param name="odom_topic" value="$(arg odom_topic)"/>
     <param name="wall_margin" value="$(arg wall_margin)"/>
   </node>
 
   <node if="$(arg rviz)" pkg="rviz" type="rviz" name="debris_detector_rviz"
-        args="-d $(find corridor_debris_detector)/rviz/debris_detector.rviz" output="screen"/>
+        args="-d $(find debris_detector)/rviz/debris_detector.rviz" output="screen"/>
 </launch>

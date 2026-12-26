@@ -1,0 +1,55 @@
+<!-- 一键 rosbag 回放 + FAST-LIO2 + body_kinematics 水平系 + 杂物检测 + RViz：
+     默认 1 倍速回放 170m 隧道包（带毫米波雷达融合）：
+       roslaunch debris_detector replay_debris_detector.launch
+
+     常用可选参数：
+       rate:=2.0          调整回放倍速（默认 1.0 原速）
+       wall_margin:=0.10  仓库/平墙走廊包改为 0.10（宽隧道默认 0.25）
+       radar_en:=false    不带毫米波雷达的录包改为 false
+       bag_path:=...      指定任意 rosbag 路径
+-->
+<launch>
+  <arg name="bag_path" default="$(find fast_lio_global)/rosbags/mid360_reve_tunnel_20261201_213601.bag"/>
+  <arg name="rate" default="1.0"/>
+  <arg name="wall_margin" default="0.25"/>
+  <arg name="radar_en" default="true"/>
+  <arg name="radar_joint_update_en" default="true"/>
+  <arg name="rviz" default="true"/>
+
+  <param name="use_sim_time" value="true"/>
+
+  <!-- 1. FAST-LIO2 (+ REVE 毫米波雷达) 标准 7 项核心参数 -->
+  <rosparam command="load" file="$(find fast_lio_global)/config/mid360.yaml"/>
+  <param name="feature_extract_enable" type="bool" value="false"/>
+  <param name="point_filter_num" type="int" value="3"/>
+  <param name="max_iteration" type="int" value="3"/>
+  <param name="filter_size_surf" type="double" value="0.5"/>
+  <param name="filter_size_map" type="double" value="0.5"/>
+  <param name="cube_side_length" type="double" value="1000"/>
+  <param name="runtime_pos_log_enable" type="bool" value="false"/>
+  <param name="pcd_save/pcd_save_en" type="bool" value="false"/>
+  <param name="publish/scan_publish_en" type="bool" value="true"/>
+  <param name="publish/dense_publish_en" type="bool" value="true"/>
+  <param name="offline_bag_path" type="string" value=""/>
+  <param name="radar/radar_en" type="bool" value="$(arg radar_en)"/>
+  <param name="radar/joint_update_en" type="bool" value="$(arg radar_joint_update_en)"/>
+  <param name="radar/frame_id" type="string" value="mmwave_radar"/>
+
+  <node pkg="fast_lio_global" type="fastlio_mapping_global" name="laserMapping" output="log"/>
+
+  <!-- 2. 机体水平系转换（输出 planning_map 下的 /planning/cloud_registered、/body_odometry、/body_path） -->
+  <node pkg="fast_lio_global" type="body_kinematics.py" name="body_kinematics" output="log"/>
+
+  <!-- 3. 杂物检测 + RViz 全量点云与红色 3D 立方体轮廓框 -->
+  <include file="$(find debris_detector)/launch/debris_detector.launch">
+    <arg name="cloud_topic" value="/planning/cloud_registered"/>
+    <arg name="odom_topic" value="/body_odometry"/>
+    <arg name="wall_margin" value="$(arg wall_margin)"/>
+    <arg name="rviz" value="$(arg rviz)"/>
+  </include>
+
+  <!-- 4. 延迟 3 秒开始 1 倍速播包（过滤包内旧 /Odometry，避免与实时定位冲突） -->
+  <node pkg="rosbag" type="play" name="debris_bag_player" output="screen"
+        launch-prefix="bash -c 'sleep 3; exec $0 $@'"
+        args="--clock -r $(arg rate) $(arg bag_path) --topics /livox/lidar /livox/imu /reve/velocity"/>
+</launch>

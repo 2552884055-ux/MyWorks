@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.0.2)
-project(corridor_debris_detector)
+project(debris_detector)
 
 find_package(catkin REQUIRED COMPONENTS
   rospy

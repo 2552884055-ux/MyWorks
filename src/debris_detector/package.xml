@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <package format="2">
-  <name>corridor_debris_detector</name>
+  <name>debris_detector</name>
   <version>0.1.0</version>
   <description>Lightweight online corridor debris detector using registered LiDAR point clouds.</description>
   <maintainer email="orangepi@example.com">orangepi</maintainer>

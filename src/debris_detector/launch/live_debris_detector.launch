@@ -1,10 +1,10 @@
 <!-- 实机接入 Mid-360 雷达一键启动：Livox 驱动 + FAST-LIO2 + body_kinematics 机体水平系 + 杂物检测 + 可选 RViz
      室内平墙走廊（无毫米波雷达，默认带 RViz）：
-       roslaunch corridor_debris_detector live_debris_detector.launch
+       roslaunch debris_detector live_debris_detector.launch
      机载无屏实飞（关掉 RViz）：
-       roslaunch corridor_debris_detector live_debris_detector.launch rviz:=false
+       roslaunch debris_detector live_debris_detector.launch rviz:=false
      宽隧道测试（开毫米波雷达 + 贴墙内缩 0.25 m）：
-       roslaunch corridor_debris_detector live_debris_detector.launch radar_en:=true wall_margin:=0.25
+       roslaunch debris_detector live_debris_detector.launch radar_en:=true wall_margin:=0.25
 -->
 <launch>
   <arg name="start_driver" default="true"/>
@@ -22,8 +22,8 @@
     <arg name="loop_backend" value="false"/>
   </include>
 
-  <!-- 2. 在线杂物检测（1 Hz 报警 + 10 Hz 稀疏显示点云 + 杂物红圈）+ 可选 RViz -->
-  <include file="$(find corridor_debris_detector)/launch/debris_detector.launch">
+  <!-- 2. 在线杂物检测（10 Hz 报警 + 10 Hz 稀疏显示点云 + 杂物红圈）+ 可选 RViz -->
+  <include file="$(find debris_detector)/launch/debris_detector.launch">
     <arg name="cloud_topic" value="/planning/cloud_registered"/>
     <arg name="odom_topic" value="/body_odometry"/>
     <arg name="wall_margin" value="$(arg wall_margin)"/>

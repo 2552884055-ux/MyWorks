@@ -14,18 +14,21 @@ window_frames: 5
 x_min: 1.0
 x_max: 5.0
 
-# 地面与墙面自适应估计参数
-ground_center_half_width: 0.40   # 估地面时取走廊中轴带宽半宽 (m)
+# 地面与高结构（大型设备/墙面）自适应参数
+ground_center_half_width: 0.40   # 估地面时取机头前方中轴带宽半宽 (m)
 ground_percentile: 5.0           # 地面高度取低分位 (%)
-wall_z_min_above_ground: 1.30    # 高处无杂物墙面层下界（高于椅子/纸箱）
-wall_z_max_above_ground: 2.20    # 高处无杂物墙面层上界
-wall_hist_bin_size: 0.03         # 墙面直方图分辨率 (m)
-wall_search_min_y: 0.45          # 左右墙面距机中心最小距离 (m)
-wall_search_max_y: 4.00          # 左右墙面距机中心最大距离 (m)
-wall_fallback_half_width: 1.50   # 未扫到高墙时的回退半宽 (m)
+use_parallel_wall_crop: false    # false=仓库3×3设备阵列/任意航向模式（推荐）；true=窄直走廊1D平行墙裁剪
+inspect_half_width: 2.00         # 任意航向模式下的横向巡检半宽 (m)，3m 过道设 2.0m 覆盖偏航与转角
+wall_z_min_above_ground: 1.25    # 高结构层下界（约 2m 高大型设备/墙体上半部，高于 1.2m 地面杂物）
+wall_z_max_above_ground: 2.20    # 高结构层上界
+wall_hist_bin_size: 0.03         # 平行墙模式直方图分辨率 (m)
+wall_search_min_y: 0.45          # 平行墙模式左右墙最小距离 (m)
+wall_search_max_y: 4.00          # 平行墙模式左右墙最大距离 (m)
+wall_fallback_half_width: 1.50   # 平行墙模式回退半宽 (m)
 
 # 低处地物检测盒裁剪参数（紧贴墙面仅内缩 0.10 m，完整保留贴墙纸箱/椅子）
 wall_margin: 0.10                # 距左/右墙内缩余量 (m)，切掉墙面/踢脚线/门把手
+wall_memory_sec: 2.5             # 高墙 2D 掩膜世界系记忆时长 (s)，防近处仰角盲区漏扣墙体
 z_min_above_ground: 0.08         # 距地面起检高度 (m)，切掉地面瓷砖
 z_max_above_ground: 1.20         # 距地面上限高度 (m)，切掉门框上沿/壁挂物/天花板
 

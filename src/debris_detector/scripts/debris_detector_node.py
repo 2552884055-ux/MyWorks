@@ -41,7 +41,9 @@ class CorridorDebrisDetector:
 
         self.gnd_half_w = float(rospy.get_param("~ground_center_half_width", 0.40))
         self.gnd_pct = float(rospy.get_param("~ground_percentile", 5.0))
-        self.wall_z_min = float(rospy.get_param("~wall_z_min_above_ground", 1.30))
+        self.use_parallel_wall_crop = bool(rospy.get_param("~use_parallel_wall_crop", False))
+        self.inspect_half_w = float(rospy.get_param("~inspect_half_width", 2.00))
+        self.wall_z_min = float(rospy.get_param("~wall_z_min_above_ground", 1.25))
         self.wall_z_max = float(rospy.get_param("~wall_z_max_above_ground", 2.20))
         self.wall_bin = float(rospy.get_param("~wall_hist_bin_size", 0.03))
         self.wall_min_y = float(rospy.get_param("~wall_search_min_y", 0.45))
@@ -49,15 +51,27 @@ class CorridorDebrisDetector:
         self.wall_fallback = float(rospy.get_param("~wall_fallback_half_width", 1.50))
 
         self.wall_margin = float(rospy.get_param("~wall_margin", 0.10))
+        self.wall_mem_sec = float(rospy.get_param("~wall_memory_sec", 2.5))
         self.z_min = float(rospy.get_param("~z_min_above_ground", 0.08))
         self.z_max = float(rospy.get_param("~z_max_above_ground", 1.20))
 
-        self.voxel_size = float(rospy.get_param("~voxel_size", 0.05))
-        self.cluster_rad = int(rospy.get_param("~cluster_voxel_radius", 2))
+        self.voxel_size = max(0.02, float(rospy.get_param("~voxel_size", 0.05)))
+        self.cluster_rad = max(1, min(3, int(rospy.get_param("~cluster_voxel_radius", 2))))
         self.min_voxels = int(rospy.get_param("~min_cluster_voxels", 10))
         self.min_pts = int(rospy.get_param("~min_cluster_points", 15))
         self.min_h = float(rospy.get_param("~min_height", 0.12))
         self.min_max_dim = float(rospy.get_param("~min_max_dim", 0.15))
+
+        # Precompute spherical 3D voxel neighbor key deltas (honors cluster_voxel_radius cleanly)
+        r = self.cluster_rad
+        r2 = r * r
+        self._cluster_deltas = [
+            (dx << 34) + (dy << 17) + dz
+            for dx in range(-r, r + 1)
+            for dy in range(-r, r + 1)
+            for dz in range(-r, r + 1)
+            if (dx != 0 or dy != 0 or dz != 0) and (dx * dx + dy * dy + dz * dz <= r2)
+        ]
 
         self.confirm_frames = int(rospy.get_param("~confirm_frames", 2))
         self.track_rad = float(rospy.get_param("~track_match_radius", 0.50))
@@ -80,9 +94,10 @@ class CorridorDebrisDetector:
         self.last_audio_wall_t = 0.0
         self.audio_proc = None
 
-        self.odom = None
+        self.odom_buf = deque(maxlen=100)  # (stamp_sec, x, y, z, yaw) for timestamp alignment
         self.cloud_buf = deque(maxlen=max(1, self.window_frames))
-        self.tracks = []  # list of dicts: {pos_w, hits, last_t, size, local_pos}
+        self.tracks = []  # list of dicts: {pos_w, hits, last_t, dims, local_pos, yaw}
+        self.wall_mem = {}  # world 5cm 2D cell (wxi, wyi) -> last_seen_t
         self.last_proc_t = 0.0
         self.last_print_t = 0.0
         self.frame_id = "planning_map"
@@ -95,14 +110,40 @@ class CorridorDebrisDetector:
         rospy.Subscriber(self.odom_topic, Odometry, self.cb_odom, queue_size=20)
         rospy.Subscriber(self.cloud_topic, PointCloud2, self.cb_cloud, queue_size=2, buff_size=8 * 1024 * 1024)
         rospy.loginfo(
-            "[corridor_debris_detector] Ready! rate=%.1fHz, cloud=%s, odom=%s, x=[%.1f,%.1f]m, z=[+%.2f,+%.2f]m, wall_margin=%.2fm",
-            self.process_rate_hz, self.cloud_topic, self.odom_topic, self.x_min, self.x_max, self.z_min, self.z_max, self.wall_margin
+            "[debris_detector] Ready! rate=%.1fHz, mode=%s, x=[%.1f,%.1f]m, half_w=%.2fm, z=[+%.2f,+%.2f]m, wall_margin=%.2fm",
+            self.process_rate_hz,
+            "parallel_wall" if self.use_parallel_wall_crop else "free_heading_warehouse",
+            self.x_min, self.x_max, self.inspect_half_w, self.z_min, self.z_max, self.wall_margin
         )
 
     def cb_odom(self, msg: Odometry):
         p = msg.pose.pose.position
         yaw = quat_to_yaw(msg.pose.pose.orientation)
-        self.odom = (p.x, p.y, p.z, yaw)
+        t = msg.header.stamp.to_sec()
+        if self.odom_buf and t > 0.0 and t < self.odom_buf[-1][0] - 0.5:
+            self.odom_buf.clear()
+        self.odom_buf.append((t, p.x, p.y, p.z, yaw))
+
+    def _lookup_odom(self, target_t):
+        if not self.odom_buf:
+            return None
+        if target_t <= 0.0 or len(self.odom_buf) == 1:
+            return self.odom_buf[-1][1:]
+        best = min(self.odom_buf, key=lambda item: abs(item[0] - target_t))
+        return best[1:]
+
+    @staticmethod
+    def _is_fast_xyz_f32(msg: PointCloud2):
+        if msg.is_bigendian or msg.point_step < 12 or msg.width * msg.height == 0:
+            return False
+        if len(msg.fields) < 3:
+            return False
+        f0, f1, f2 = msg.fields[0], msg.fields[1], msg.fields[2]
+        return (
+            f0.name == "x" and f0.offset == 0 and f0.datatype == PointField.FLOAT32
+            and f1.name == "y" and f1.offset == 4 and f1.datatype == PointField.FLOAT32
+            and f2.name == "z" and f2.offset == 8 and f2.datatype == PointField.FLOAT32
+        )
 
     def _dilate_2d(self, mask, pad):
         if pad <= 0:
@@ -117,22 +158,85 @@ class CorridorDebrisDetector:
                     out |= padded[pad + dx : pad + dx + h, pad + dy : pad + dy + w]
         return out
 
-    def _filter_by_high_wall_mask(self, pts_loc, z_gnd, y_left, y_right):
-        """2D top-down high-vs-low structure mask: handles sawtooth walls, pillars, and 90-deg corners."""
+    def _estimate_ground_plane(self, pts_loc, y_half):
+        """Fit robust 2D ground plane z_gnd(x, y) = ax * x + ay * y + b using 0.5m low-percentile grid cells.
+        Handles both longitudinal ramps and lateral road camber / roll residual, immune to debris."""
+        # Use low points across the inspection swath (reject ceilings/upper walls via lower 40% z)
+        m_box = (
+            (pts_loc[:, 0] >= self.x_min)
+            & (pts_loc[:, 0] <= self.x_max)
+            & (np.abs(pts_loc[:, 1]) <= y_half)
+        )
+        gpts = pts_loc[m_box]
+        if len(gpts) < 30:
+            return 0.0, 0.0, float(np.percentile(pts_loc[:, 2], self.gnd_pct))
+
+        # Keep bottom band (within +0.8m of 5th percentile) to exclude walls/ceiling before gridding
+        z_low = float(np.percentile(gpts[:, 2], self.gnd_pct))
+        gpts = gpts[gpts[:, 2] <= z_low + 0.80]
+        if len(gpts) < 20:
+            return 0.0, 0.0, z_low
+
+        # Partition into 0.5m x 0.5m cells and take low-percentile z per cell
+        step = 0.5
+        ix = np.floor((gpts[:, 0] - self.x_min) / step).astype(np.int32)
+        iy = np.floor((gpts[:, 1] + y_half) / step).astype(np.int32)
+        cell_id = ix * 100 + iy
+        order = np.argsort(cell_id)
+        cid_s = cell_id[order]
+        pts_s = gpts[order]
+        uniq, starts, counts = np.unique(cid_s, return_index=True, return_counts=True)
+
+        samples = []
+        for s_idx, cnt in zip(starts, counts):
+            if cnt < 5:
+                continue
+            blk = pts_s[s_idx : s_idx + cnt]
+            samples.append((
+                float(np.mean(blk[:, 0])),
+                float(np.mean(blk[:, 1])),
+                float(np.percentile(blk[:, 2], self.gnd_pct)),
+            ))
+
+        if len(samples) < 4:
+            return 0.0, 0.0, z_low
+
+        arr = np.array(samples, dtype=np.float64)
+        A = np.column_stack((arr[:, 0], arr[:, 1], np.ones(len(arr))))
+        z_vec = arr[:, 2]
+
+        # 2-pass trimmed least squares: pass 1 fits all cells, pass 2 rejects cells elevated by debris
+        coef, _, _, _ = np.linalg.lstsq(A, z_vec, rcond=None)
+        res = z_vec - A @ coef
+        # Keep cells close to or below initial plane (debris only sticks UP)
+        inliers = (res >= -0.10) & (res <= 0.08)
+        if np.sum(inliers) >= 4:
+            coef, _, _, _ = np.linalg.lstsq(A[inliers], z_vec[inliers], rcond=None)
+
+        ax = max(-0.25, min(0.25, float(coef[0])))
+        ay = max(-0.18, min(0.18, float(coef[1])))
+        # Re-center intercept on inliers with clamped slopes
+        used = inliers if np.sum(inliers) >= 4 else np.ones(len(arr), dtype=bool)
+        b = float(np.median(z_vec[used] - ax * arr[used, 0] - ay * arr[used, 1]))
+        return ax, ay, b
+
+    def _filter_by_high_wall_mask(self, pts_loc, z_rel, y_min_roi, y_max_roi, ox, oy, cy, sy, now):
+        """2D top-down high-vs-low structure mask with 2.5s world-frame memory (heading-independent for 3x3 warehouse & turns)."""
         cell = 0.05
         x0 = self.x_min - 0.30
         x1 = self.x_max + 0.30
-        y0 = -self.wall_max_y - 0.30
-        y1 = self.wall_max_y + 0.30
+        y_lim = max(self.wall_max_y, self.inspect_half_w) + 0.30
+        y0 = -y_lim
+        y1 = y_lim
         nx = int(math.ceil((x1 - x0) / cell)) + 1
         ny = int(math.ceil((y1 - y0) / cell)) + 1
 
-        # 1. Project high clutter-free band (1.3-2.2m) onto 2D grid
+        # 1. Project current high clutter-free band (1.3-2.2m above sloped ground) onto 2D grid
         m_hi = (
             (pts_loc[:, 0] >= x0) & (pts_loc[:, 0] < x1)
             & (pts_loc[:, 1] >= y0) & (pts_loc[:, 1] < y1)
-            & (pts_loc[:, 2] >= z_gnd + self.wall_z_min)
-            & (pts_loc[:, 2] <= z_gnd + self.wall_z_max)
+            & (z_rel >= self.wall_z_min)
+            & (z_rel <= self.wall_z_max)
         )
         hi_pts = pts_loc[m_hi]
         hi_cnt = np.zeros((nx, ny), dtype=np.int32)
@@ -143,35 +247,66 @@ class CorridorDebrisDetector:
 
         # Require >=2 points per 5cm cell to ignore single stray dust specks
         wall_raw = hi_cnt >= 2
+
+        # 2. Update & recall world-frame short-term high-wall memory (prevents near-range tilt blind spots)
+        if self.wall_mem_sec > 0.0:
+            occ_ix, occ_iy = np.nonzero(wall_raw)
+            if len(occ_ix) > 0:
+                lx_c = x0 + (occ_ix + 0.5) * cell
+                ly_c = y0 + (occ_iy + 0.5) * cell
+                wx_i = np.floor((ox + cy * lx_c - sy * ly_c) / cell).astype(np.int32)
+                wy_i = np.floor((oy + sy * lx_c + cy * ly_c) / cell).astype(np.int32)
+                for a, b in zip(wx_i.tolist(), wy_i.tolist()):
+                    self.wall_mem[(a, b)] = now
+
+            # Prune expired world cells & project active memory cells into current local grid
+            if self.wall_mem:
+                cutoff = now - self.wall_mem_sec
+                expired = [k for k, ts in self.wall_mem.items() if ts < cutoff]
+                for k in expired:
+                    del self.wall_mem[k]
+                if self.wall_mem:
+                    keys = np.fromiter((v for pair in self.wall_mem.keys() for v in pair),
+                                       dtype=np.int32, count=2 * len(self.wall_mem)).reshape(-1, 2)
+                    mdx = (keys[:, 0] + 0.5) * cell - ox
+                    mdy = (keys[:, 1] + 0.5) * cell - oy
+                    mlx = cy * mdx + sy * mdy
+                    mly = -sy * mdx + cy * mdy
+                    mm = (mlx >= x0) & (mlx < x1) & (mly >= y0) & (mly < y1)
+                    if np.any(mm):
+                        mix = np.floor((mlx[mm] - x0) / cell).astype(np.int32)
+                        miy = np.floor((mly[mm] - y0) / cell).astype(np.int32)
+                        wall_raw[mix, miy] = True
+
         pad = max(1, int(round(self.wall_margin / cell)))
         wall_mask = self._dilate_2d(wall_raw, pad)
 
-        # 2. Extract low candidate points inside global corridor envelope
+        # 3. Extract low candidate points inside lateral inspection bounds (relative to sloped ground)
         m_low = (
             (pts_loc[:, 0] >= self.x_min)
             & (pts_loc[:, 0] <= self.x_max)
-            & (pts_loc[:, 1] >= y_right + self.wall_margin)
-            & (pts_loc[:, 1] <= y_left - self.wall_margin)
-            & (pts_loc[:, 2] >= z_gnd + self.z_min)
-            & (pts_loc[:, 2] <= z_gnd + self.z_max)
+            & (pts_loc[:, 1] >= y_min_roi)
+            & (pts_loc[:, 1] <= y_max_roi)
+            & (z_rel >= self.z_min)
+            & (z_rel <= self.z_max)
         )
         low_pts = pts_loc[m_low]
         if len(low_pts) == 0:
             return low_pts
 
-        # 3. Remove any low point whose (x, y) overlaps a dilated high-wall/pillar/corner cell
+        # 4. Remove any low point whose (x, y) overlaps a dilated high-wall/pillar/corner cell
         lix = np.clip(np.floor((low_pts[:, 0] - x0) / cell).astype(np.int32), 0, nx - 1)
         liy = np.clip(np.floor((low_pts[:, 1] - y0) / cell).astype(np.int32), 0, ny - 1)
         keep = ~wall_mask[lix, liy]
         return low_pts[keep]
 
-    def _estimate_walls(self, pts_local, z_gnd):
-        """Use high clutter-free wall band (1.3-2.2m above ground) to locate left/right walls."""
+    def _estimate_walls(self, pts_local, z_rel):
+        """Use high clutter-free wall band (1.3-2.2m above sloped ground) to locate left/right walls."""
         m_hi = (
             (pts_local[:, 0] >= self.x_min)
             & (pts_local[:, 0] <= self.x_max)
-            & (pts_local[:, 2] >= z_gnd + self.wall_z_min)
-            & (pts_local[:, 2] <= z_gnd + self.wall_z_max)
+            & (z_rel >= self.wall_z_min)
+            & (z_rel <= self.wall_z_max)
         )
         ys = pts_local[m_hi, 1]
 
@@ -191,10 +326,10 @@ class CorridorDebrisDetector:
         return y_left, y_right
 
     def _voxel_cluster(self, pts_local):
-        """Ultra-fast 3D voxel 26-neighbor clustering (< 5 ms via 1D integer hashing)."""
+        """Ultra-fast 3D voxel spherical-neighbor clustering via 1D integer hashing."""
         if len(pts_local) < self.min_pts:
             return []
-        vs = max(self.voxel_size, 0.06)
+        vs = self.voxel_size
         vkeys = np.floor(pts_local / vs).astype(np.int64)
         # Shift to positive range and pack into 1D int64 key (100x faster than 2D np.unique)
         vx = vkeys[:, 0] + 50000
@@ -210,15 +345,7 @@ class CorridorDebrisDetector:
 
         vmap = {int(k): i for i, k in enumerate(uniq_k)}
         visited = np.zeros(len(uniq_k), dtype=bool)
-        # 26-neighborhood offsets packed into 1D key deltas
-        r = min(self.cluster_rad, 1)
-        deltas = [
-            (dx << 34) + (dy << 17) + dz
-            for dx in range(-r, r + 1)
-            for dy in range(-r, r + 1)
-            for dz in range(-r, r + 1)
-            if not (dx == 0 and dy == 0 and dz == 0)
-        ]
+        deltas = self._cluster_deltas
 
         clusters = []
         for i in range(len(uniq_k)):
@@ -274,14 +401,16 @@ class CorridorDebrisDetector:
         pub.publish(cloud)
 
     def cb_cloud(self, msg: PointCloud2):
-        if self.odom is None:
+        stamp_t = msg.header.stamp.to_sec()
+        odom = self._lookup_odom(stamp_t)
+        if odom is None:
             return
         self.frame_id = msg.header.frame_id or self.frame_id
 
-        # Fast numpy PointCloud2 unpacking
-        if msg.point_step >= 12 and msg.width * msg.height > 0:
+        # Safe fast numpy PointCloud2 unpacking (verifies little-endian x/y/z float32 layout first)
+        if self._is_fast_xyz_f32(msg):
             raw = np.frombuffer(msg.data, dtype=np.uint8).reshape(-1, msg.point_step)
-            pts = raw[:, :12].copy().view(np.float32).reshape(-1, 3)
+            pts = raw[:, :12].copy().view("<f4").reshape(-1, 3)
             pts = pts[np.isfinite(pts).all(axis=1)]
         else:
             pts = np.array(
@@ -295,14 +424,14 @@ class CorridorDebrisDetector:
         if self.pub_viz_cloud.get_num_connections() > 0:
             self._publish_fast_xyz(self.pub_viz_cloud, pts[::2], msg.header.stamp)
 
-        # Throttle heavy debris detection to process_rate_hz (default 1 Hz)
-        stamp_t = msg.header.stamp.to_sec()
+        # Throttle heavy debris detection to process_rate_hz (with 15% jitter tolerance so 10Hz doesn't drop to 5Hz)
         now = stamp_t if stamp_t > 0.0 else time.time()
         if self.last_proc_t > now:
             self.last_proc_t = 0.0
             self.last_print_t = 0.0
             self.tracks.clear()
-        if self.proc_interval > 0.0 and (now - self.last_proc_t) < self.proc_interval:
+            self.wall_mem.clear()
+        if self.proc_interval > 0.0 and (now - self.last_proc_t) < 0.85 * self.proc_interval:
             return
         self.last_proc_t = now
 
@@ -310,7 +439,7 @@ class CorridorDebrisDetector:
         all_pts = np.vstack(list(self.cloud_buf))
 
         # Transform world points to horizontal robot-heading frame (+X forward, +Y left, +Z up)
-        ox, oy, oz, yaw = self.odom
+        ox, oy, oz, yaw = odom
         dx = all_pts[:, 0] - ox
         dy = all_pts[:, 1] - oy
         cy, sy = math.cos(yaw), math.sin(yaw)
@@ -318,33 +447,41 @@ class CorridorDebrisDetector:
         ly = -sy * dx + cy * dy
         lz = all_pts[:, 2]
 
-        # Pre-filter corridor box around robot
-        m_roi = (lx >= self.x_min - 0.3) & (lx <= self.x_max + 0.3) & (np.abs(ly) <= self.wall_max_y + 0.5)
+        # Pre-filter inspection box around robot
+        y_prefilter = max(self.wall_max_y, self.inspect_half_w) + 0.5
+        m_roi = (lx >= self.x_min - 0.3) & (lx <= self.x_max + 0.3) & (np.abs(ly) <= y_prefilter)
         if not np.any(m_roi):
             self.pub_alert.publish(Bool(data=False))
+            self._publish_debris_points(np.empty((0, 3), dtype=np.float32), msg.header.stamp, ox, oy, cy, sy)
+            self._publish_markers([], msg.header.stamp, ox, oy, cy, sy, 0.0, 0.0, 0.0)
             return
         pts_loc = np.column_stack((lx[m_roi], ly[m_roi], lz[m_roi]))
 
-        # 1. Estimate ground height z_ground from central corridor strip
-        m_gnd = (pts_loc[:, 0] >= self.x_min) & (pts_loc[:, 0] <= self.x_max) & (np.abs(pts_loc[:, 1]) <= self.gnd_half_w)
-        if np.sum(m_gnd) >= 20:
-            z_gnd = float(np.percentile(pts_loc[m_gnd, 2], self.gnd_pct))
+        # 1. Estimate robust 2D ground plane z_gnd(x, y) = ax*x + ay*y + b (handles ramps + lateral camber/roll)
+        g_ax, g_ay, g_intercept = self._estimate_ground_plane(pts_loc, self.inspect_half_w)
+        z_rel = pts_loc[:, 2] - (g_ax * pts_loc[:, 0] + g_ay * pts_loc[:, 1] + g_intercept)
+
+        # 2. Lateral ROI bounds: heading-independent swath (3x3 warehouse) OR optional 1D parallel-wall crop
+        if self.use_parallel_wall_crop:
+            y_left, y_right = self._estimate_walls(pts_loc, z_rel)
+            if y_left - y_right < 0.5:
+                y_left, y_right = self.wall_fallback, -self.wall_fallback
+            y_min_roi = y_right + self.wall_margin
+            y_max_roi = y_left - self.wall_margin
         else:
-            z_gnd = float(np.percentile(pts_loc[:, 2], self.gnd_pct))
+            y_right, y_left = -self.inspect_half_w, self.inspect_half_w
+            y_min_roi, y_max_roi = y_right, y_left
 
-        # 2. Estimate left & right wall positions from high clutter-free band
-        y_left, y_right = self._estimate_walls(pts_loc, z_gnd)
-        if y_left - y_right < 0.5:
-            y_left, y_right = self.wall_fallback, -self.wall_fallback
-
-        # 3. Crop low debris layer & subtract 2D high-wall mask (handles sawtooth walls, pillars, 90-deg corners)
-        deb_pts = self._filter_by_high_wall_mask(pts_loc, z_gnd, y_left, y_right)
+        # 3. Crop low debris layer & subtract 2D high-structure mask (with 2.5s world-frame memory)
+        deb_pts = self._filter_by_high_wall_mask(pts_loc, z_rel, y_min_roi, y_max_roi, ox, oy, cy, sy, now)
 
         # 4. Voxel connected-component clustering + size filter
         clusters = self._voxel_cluster(deb_pts)
 
-        # 5. Multi-frame temporal confirmation in world coordinates
+        # 5. Multi-frame temporal confirmation in world coordinates (max +1 hit/frame per track + miss decay)
         self.tracks = [tr for tr in self.tracks if (now - tr["last_t"]) <= self.track_expire]
+        matched_ids = set()
+        max_hits = self.confirm_frames + 3
 
         for cl in clusters:
             clx, cly, clz = cl["center_local"]
@@ -354,33 +491,49 @@ class CorridorDebrisDetector:
             wz = clz
             pos_w = np.array([wx, wy, wz], dtype=np.float32)
 
-            matched = None
+            matched_idx = None
             best_d = self.track_rad
-            for tr in self.tracks:
+            for idx, tr in enumerate(self.tracks):
+                if idx in matched_ids:
+                    continue
                 d = float(np.linalg.norm(tr["pos_w"] - pos_w))
                 if d < best_d:
                     best_d = d
-                    matched = tr
-            if matched is not None:
-                matched["pos_w"] = 0.6 * matched["pos_w"] + 0.4 * pos_w
-                matched["hits"] += 1
-                matched["last_t"] = now
-                matched["dims"] = cl["dims"]
-                matched["local_pos"] = cl["center_local"]
+                    matched_idx = idx
+            if matched_idx is not None:
+                matched_ids.add(matched_idx)
+                tr = self.tracks[matched_idx]
+                tr["pos_w"] = 0.6 * tr["pos_w"] + 0.4 * pos_w
+                tr["hits"] = min(max_hits, tr["hits"] + 1)
+                tr["last_t"] = now
+                tr["dims"] = cl["dims"]
+                tr["local_pos"] = cl["center_local"]
+                tr["yaw"] = yaw
             else:
+                matched_ids.add(len(self.tracks))
                 self.tracks.append({
                     "pos_w": pos_w,
                     "hits": 1,
                     "last_t": now,
                     "dims": cl["dims"],
                     "local_pos": cl["center_local"],
+                    "yaw": yaw,
                 })
 
-        confirmed = [tr for tr in self.tracks if tr["hits"] >= self.confirm_frames and (now - tr["last_t"]) < 0.35]
+        # Decay unmatched tracks so vanished obstacles don't falsely re-trigger on a single stray point
+        kept_tracks = []
+        for idx, tr in enumerate(self.tracks):
+            if idx not in matched_ids:
+                tr["hits"] = max(0, tr["hits"] - 1)
+            if tr["hits"] > 0:
+                kept_tracks.append(tr)
+        self.tracks = kept_tracks
+
+        confirmed = [tr for tr in self.tracks if tr["hits"] >= self.confirm_frames and tr["last_t"] == now]
         has_debris = len(confirmed) > 0
         self.pub_alert.publish(Bool(data=has_debris))
         self._publish_debris_points(deb_pts, msg.header.stamp, ox, oy, cy, sy)
-        self._publish_markers(confirmed, msg.header.stamp, ox, oy, cy, sy, y_right, y_left, z_gnd)
+        self._publish_markers(confirmed, msg.header.stamp, ox, oy, cy, sy, y_right, y_left, g_intercept)
 
         if has_debris:
             self._trigger_audio_alert()
@@ -392,9 +545,10 @@ class CorridorDebrisDetector:
                 sx, sy_d, sz = tr["dims"]
                 side = "偏左" if ly_c >= 0 else "偏右"
                 parts.append(f"距机头{lx_c:.2f}m({side}{abs(ly_c):.2f}m, 尺寸{sx:.2f}x{sy_d:.2f}x{sz:.2f}m)")
+            scope_tag = f"墙界=[{y_right:.2f}, {y_left:.2f}]m" if self.use_parallel_wall_crop else f"巡检宽=±{self.inspect_half_w:.2f}m"
             rospy.logwarn(
-                "[杂物报警] 检测到前方通道存在杂物 (%d处) | 墙界=[%.2f, %.2f]m | %s",
-                len(confirmed), y_right, y_left, "; ".join(parts)
+                "[杂物报警] 检测到前方过道存在杂物 (%d处) | %s | %s",
+                len(confirmed), scope_tag, "; ".join(parts)
             )
 
     def _trigger_audio_alert(self):
@@ -414,7 +568,7 @@ class CorridorDebrisDetector:
         try:
             self.audio_proc = subprocess.Popen(["bash", "-c", cmd])
         except Exception as exc:
-            rospy.logwarn_throttle(10.0, "[corridor_debris_detector] Audio alert failed: %s", exc)
+            rospy.logwarn_throttle(10.0, "[debris_detector] Audio alert failed: %s", exc)
 
     def _publish_debris_points(self, deb_pts_local, stamp, ox, oy, cy, sy):
         if self.pub_debris_pts.get_num_connections() == 0:
@@ -437,35 +591,75 @@ class CorridorDebrisDetector:
         clear_m.action = Marker.DELETEALL
         ma.markers.append(clear_m)
 
-        # Draw a clean red circle (ring) around each confirmed debris
-        n_seg = 32
+        # Draw a red 3D wireframe bounding cube + light translucent fill tightly hugging each confirmed debris
+        cube_edges = (
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        )
         for idx, tr in enumerate(confirmed):
             cx, cy_w, cz = tr["pos_w"].tolist()
-            rad = max(0.25, 0.5 * max(float(tr["dims"][0]), float(tr["dims"][1])) + 0.15)
+            sx = max(0.15, float(tr["dims"][0]))
+            sy_d = max(0.15, float(tr["dims"][1]))
+            sz = max(0.15, float(tr["dims"][2]))
+            tyaw = float(tr.get("yaw", 0.0))
+            qz = math.sin(0.5 * tyaw)
+            qw = math.cos(0.5 * tyaw)
 
-            m = Marker()
-            m.header.frame_id = self.frame_id
-            m.header.stamp = stamp
-            m.ns = "debris_circle"
-            m.id = idx + 1
-            m.type = Marker.LINE_STRIP
-            m.action = Marker.ADD
-            m.pose.orientation.w = 1.0
-            m.scale.x = 0.07
-            m.color.r = 1.0
-            m.color.g = 0.10
-            m.color.b = 0.08
-            m.color.a = 1.0
-            m.lifetime = life
-            for k in range(n_seg + 1):
-                ang = 2.0 * math.pi * k / n_seg
-                m.points.append(Point(cx + rad * math.cos(ang), cy_w + rad * math.sin(ang), cz))
-            ma.markers.append(m)
+            # 1. Light translucent red cube fill (lets you see debris points inside)
+            fill_m = Marker()
+            fill_m.header.frame_id = self.frame_id
+            fill_m.header.stamp = stamp
+            fill_m.ns = "debris_cube_fill"
+            fill_m.id = idx + 1
+            fill_m.type = Marker.CUBE
+            fill_m.action = Marker.ADD
+            fill_m.pose.position = Point(cx, cy_w, cz)
+            fill_m.pose.orientation.z = qz
+            fill_m.pose.orientation.w = qw
+            fill_m.scale.x = sx
+            fill_m.scale.y = sy_d
+            fill_m.scale.z = sz
+            fill_m.color.r = 1.0
+            fill_m.color.g = 0.12
+            fill_m.color.b = 0.08
+            fill_m.color.a = 0.22
+            fill_m.lifetime = life
+            ma.markers.append(fill_m)
+
+            # 2. Crisp bright-red 3D wireframe cube outline (12 edges)
+            wire_m = Marker()
+            wire_m.header.frame_id = self.frame_id
+            wire_m.header.stamp = stamp
+            wire_m.ns = "debris_cube_outline"
+            wire_m.id = idx + 1
+            wire_m.type = Marker.LINE_LIST
+            wire_m.action = Marker.ADD
+            wire_m.pose.position = Point(cx, cy_w, cz)
+            wire_m.pose.orientation.z = qz
+            wire_m.pose.orientation.w = qw
+            wire_m.scale.x = 0.03
+            wire_m.color.r = 1.0
+            wire_m.color.g = 0.10
+            wire_m.color.b = 0.08
+            wire_m.color.a = 1.0
+            wire_m.lifetime = life
+            hx, hy, hz = 0.5 * sx, 0.5 * sy_d, 0.5 * sz
+            corners = [
+                Point(-hx, -hy, -hz), Point(hx, -hy, -hz),
+                Point(hx, hy, -hz), Point(-hx, hy, -hz),
+                Point(-hx, -hy, hz), Point(hx, -hy, hz),
+                Point(hx, hy, hz), Point(-hx, hy, hz),
+            ]
+            for a, b in cube_edges:
+                wire_m.points.append(corners[a])
+                wire_m.points.append(corners[b])
+            ma.markers.append(wire_m)
 
         self.pub_markers.publish(ma)
 
 
 if __name__ == "__main__":
-    rospy.init_node("corridor_debris_detector")
+    rospy.init_node("debris_detector")
     CorridorDebrisDetector()
     rospy.spin()
