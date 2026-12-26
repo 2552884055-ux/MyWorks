@@ -73,7 +73,8 @@ class CorridorDebrisDetector:
             if (dx != 0 or dy != 0 or dz != 0) and (dx * dx + dy * dy + dz * dz <= r2)
         ]
 
-        self.confirm_frames = int(rospy.get_param("~confirm_frames", 2))
+        self.confirm_frames = int(rospy.get_param("~confirm_frames", 6))
+        self.max_turn_yaw_rate = math.radians(float(rospy.get_param("~max_turn_yaw_rate_deg", 20.0)))
         self.track_rad = float(rospy.get_param("~track_match_radius", 0.50))
         self.track_expire = float(rospy.get_param("~track_expire_sec", 2.5))
         if self.proc_interval > 0.0:
@@ -86,13 +87,16 @@ class CorridorDebrisDetector:
         )
         self.audio_en = bool(rospy.get_param("~audio_alert_en", True))
         self.audio_file = str(rospy.get_param("~audio_file", default_wav))
-        self.audio_cooldown = float(rospy.get_param("~audio_cooldown_sec", 4.5))
+        self.audio_cooldown = float(rospy.get_param("~audio_cooldown_sec", 8.0))
+        self.audio_new_cooldown = float(rospy.get_param("~audio_new_cooldown_sec", 0.5))
+        self.alert_same_rad = float(rospy.get_param("~alert_same_radius", 0.80))
         self.audio_pulse_sink = str(
             rospy.get_param("~audio_pulse_sink", "alsa_output.platform-es8388-sound.stereo-fallback")
         )
         self.audio_alsa_dev = str(rospy.get_param("~audio_alsa_device", "plughw:rockchipes8388,0"))
         self.last_audio_wall_t = 0.0
         self.audio_proc = None
+        self.alerted_spots = []  # list of [pos_w, last_alert_wall_t] for per-debris cooldown
 
         self.odom_buf = deque(maxlen=100)  # (stamp_sec, x, y, z, yaw) for timestamp alignment
         self.cloud_buf = deque(maxlen=max(1, self.window_frames))
@@ -124,13 +128,22 @@ class CorridorDebrisDetector:
             self.odom_buf.clear()
         self.odom_buf.append((t, p.x, p.y, p.z, yaw))
 
-    def _lookup_odom(self, target_t):
+    def _lookup_odom_and_yaw_rate(self, target_t):
         if not self.odom_buf:
-            return None
+            return None, 0.0
         if target_t <= 0.0 or len(self.odom_buf) == 1:
-            return self.odom_buf[-1][1:]
-        best = min(self.odom_buf, key=lambda item: abs(item[0] - target_t))
-        return best[1:]
+            return self.odom_buf[-1][1:], 0.0
+        best_idx = min(range(len(self.odom_buf)), key=lambda i: abs(self.odom_buf[i][0] - target_t))
+        t_cur, ox, oy, oz, yaw_cur = self.odom_buf[best_idx]
+        # Estimate |yaw_rate| over ~0.15-0.35s window before t_cur
+        yaw_rate = 0.0
+        for j in range(best_idx - 1, -1, -1):
+            dt = t_cur - self.odom_buf[j][0]
+            if dt >= 0.15:
+                dyaw = math.atan2(math.sin(yaw_cur - self.odom_buf[j][4]), math.cos(yaw_cur - self.odom_buf[j][4]))
+                yaw_rate = abs(dyaw) / dt
+                break
+        return (ox, oy, oz, yaw_cur), yaw_rate
 
     @staticmethod
     def _is_fast_xyz_f32(msg: PointCloud2):
@@ -402,7 +415,7 @@ class CorridorDebrisDetector:
 
     def cb_cloud(self, msg: PointCloud2):
         stamp_t = msg.header.stamp.to_sec()
-        odom = self._lookup_odom(stamp_t)
+        odom, yaw_rate = self._lookup_odom_and_yaw_rate(stamp_t)
         if odom is None:
             return
         self.frame_id = msg.header.frame_id or self.frame_id
@@ -431,6 +444,7 @@ class CorridorDebrisDetector:
             self.last_print_t = 0.0
             self.tracks.clear()
             self.wall_mem.clear()
+            self.alerted_spots.clear()
         if self.proc_interval > 0.0 and (now - self.last_proc_t) < 0.85 * self.proc_interval:
             return
         self.last_proc_t = now
@@ -474,6 +488,14 @@ class CorridorDebrisDetector:
 
         # 3. Crop low debris layer & subtract 2D high-structure mask (with 2.5s world-frame memory)
         deb_pts = self._filter_by_high_wall_mask(pts_loc, z_rel, y_min_roi, y_max_roi, ox, oy, cy, sy, now)
+
+        # Turn guard: during fast yaw turns, keep updating high-wall memory above,
+        # but suppress debris confirmation to prevent rotational smear / newly-exposed wall false alarms.
+        if self.max_turn_yaw_rate > 0.0 and yaw_rate > self.max_turn_yaw_rate:
+            self.pub_alert.publish(Bool(data=False))
+            self._publish_debris_points(np.empty((0, 3), dtype=np.float32), msg.header.stamp, ox, oy, cy, sy)
+            self._publish_markers([], msg.header.stamp, ox, oy, cy, sy, y_right, y_left, g_intercept)
+            return
 
         # 4. Voxel connected-component clustering + size filter
         clusters = self._voxel_cluster(deb_pts)
@@ -535,9 +557,10 @@ class CorridorDebrisDetector:
         self._publish_debris_points(deb_pts, msg.header.stamp, ox, oy, cy, sy)
         self._publish_markers(confirmed, msg.header.stamp, ox, oy, cy, sy, y_right, y_left, g_intercept)
 
+        has_new = False
         if has_debris:
-            self._trigger_audio_alert()
-        if has_debris and (now - self.last_print_t) >= self.print_interval:
+            has_new = self._trigger_audio_alert(confirmed)
+        if has_debris and (has_new or (now - self.last_print_t) >= self.print_interval):
             self.last_print_t = now
             parts = []
             for tr in confirmed:
@@ -546,29 +569,74 @@ class CorridorDebrisDetector:
                 side = "偏左" if ly_c >= 0 else "偏右"
                 parts.append(f"距机头{lx_c:.2f}m({side}{abs(ly_c):.2f}m, 尺寸{sx:.2f}x{sy_d:.2f}x{sz:.2f}m)")
             scope_tag = f"墙界=[{y_right:.2f}, {y_left:.2f}]m" if self.use_parallel_wall_crop else f"巡检宽=±{self.inspect_half_w:.2f}m"
+            tag = "新杂物报警" if has_new else "杂物报警"
             rospy.logwarn(
-                "[杂物报警] 检测到前方过道存在杂物 (%d处) | %s | %s",
-                len(confirmed), scope_tag, "; ".join(parts)
+                "[%s] 检测到前方过道存在杂物 (%d处) | %s | %s",
+                tag, len(confirmed), scope_tag, "; ".join(parts)
             )
 
-    def _trigger_audio_alert(self):
-        """Non-blocking offline voice alert on Orange Pi 5 Plus ES8388 onboard speaker."""
-        if not self.audio_en or not os.path.isfile(self.audio_file):
-            return
-        wall_now = time.time()
-        if (wall_now - self.last_audio_wall_t) < self.audio_cooldown:
-            return
-        if self.audio_proc is not None and self.audio_proc.poll() is None:
-            return
-        self.last_audio_wall_t = wall_now
-        cmd = (
-            f'paplay --device="{self.audio_pulse_sink}" "{self.audio_file}" 2>/dev/null '
-            f'|| aplay -q -D "{self.audio_alsa_dev}" "{self.audio_file}" 2>/dev/null'
+    def _trigger_audio_alert(self, confirmed, wall_now=None):
+        """Per-debris smart cooldown: alert immediately for NEW debris, slower repeat for SAME debris."""
+        if wall_now is None:
+            wall_now = time.time()
+        # Expire old remembered alert spots
+        expire_s = max(30.0, 2.0 * self.audio_cooldown)
+        self.alerted_spots = [sp for sp in self.alerted_spots if (wall_now - sp[1]) <= expire_s]
+
+        has_new = False
+        same_due = False
+        for tr in confirmed:
+            pos_w = tr["pos_w"]
+            matched_sp = None
+            best_d = self.alert_same_rad
+            for sp in self.alerted_spots:
+                d = float(np.linalg.norm(sp[0] - pos_w))
+                if d < best_d:
+                    best_d = d
+                    matched_sp = sp
+            if matched_sp is None:
+                has_new = True
+            elif (wall_now - matched_sp[1]) >= self.audio_cooldown:
+                same_due = True
+
+        should_speak = (
+            (has_new and (wall_now - self.last_audio_wall_t) >= self.audio_new_cooldown)
+            or same_due
         )
-        try:
-            self.audio_proc = subprocess.Popen(["bash", "-c", cmd])
-        except Exception as exc:
-            rospy.logwarn_throttle(10.0, "[debris_detector] Audio alert failed: %s", exc)
+        if not should_speak:
+            return False
+
+        # Never overlap while previous clip is still playing (keep new debris unrecorded so it plays right after)
+        if self.audio_proc is not None and self.audio_proc.poll() is None:
+            return False
+
+        # Record/refresh all currently confirmed debris positions
+        for tr in confirmed:
+            pos_w = tr["pos_w"]
+            matched_sp = None
+            best_d = self.alert_same_rad
+            for sp in self.alerted_spots:
+                d = float(np.linalg.norm(sp[0] - pos_w))
+                if d < best_d:
+                    best_d = d
+                    matched_sp = sp
+            if matched_sp is not None:
+                matched_sp[0] = 0.5 * matched_sp[0] + 0.5 * pos_w
+                matched_sp[1] = wall_now
+            else:
+                self.alerted_spots.append([pos_w.copy(), wall_now])
+
+        self.last_audio_wall_t = wall_now
+        if self.audio_en and os.path.isfile(self.audio_file):
+            cmd = (
+                f'paplay --device="{self.audio_pulse_sink}" "{self.audio_file}" 2>/dev/null '
+                f'|| aplay -q -D "{self.audio_alsa_dev}" "{self.audio_file}" 2>/dev/null'
+            )
+            try:
+                self.audio_proc = subprocess.Popen(["bash", "-c", cmd])
+            except Exception as exc:
+                rospy.logwarn_throttle(10.0, "[debris_detector] Audio alert failed: %s", exc)
+        return has_new
 
     def _publish_debris_points(self, deb_pts_local, stamp, ox, oy, cy, sy):
         if self.pub_debris_pts.get_num_connections() == 0:

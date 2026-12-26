@@ -40,14 +40,17 @@ min_cluster_points: 15           # 最小原始点数
 min_height: 0.12                 # 最小高度 dz (m)
 min_max_dim: 0.15                # 最小最大边长 max(dx,dy,dz) (m)
 
-# 多帧时序确认与终端报警节流
+# 多帧时序确认、转弯防误报与终端报警节流
 confirm_frames: 6                # 同一世界位置连续检出帧数门槛（大于滑窗 5 帧，10 Hz 下 0.6s 确认，防单帧飞点）
+max_turn_yaw_rate_deg: 20.0      # 转弯偏航角速度门限 (°/s)：超过此角速度时暂停触发报警，防止转弯点云拖尾/新墙未扫全误报
 track_match_radius: 0.50         # 帧间团块匹配半径 (m)
 track_expire_sec: 1.0            # 跟踪目标超时清理 (s)
-alert_print_interval_sec: 1.0    # 终端报警打印最小间隔 (s)，防止刷屏
+alert_print_interval_sec: 2.0    # 终端报警打印最小间隔 (s)，防止刷屏
 
 # Orange Pi 5 Plus 板载喇叭（ES8388）离线语音报警
 audio_alert_en: true             # 是否开启喇叭语音报警（“滴滴 + 注意，前方地面存在杂物”）
-audio_cooldown_sec: 4.5          # 两次语音播报最小间隔 (s)，防止重叠吵闹
+audio_cooldown_sec: 8.0          # 同一个杂物重复播报间隔 (s)（不要太频繁）
+audio_new_cooldown_sec: 0.5      # 发现新杂物时的最小间隔 (s)（当前语音播完后立刻播，不等 8s）
+alert_same_radius: 0.80          # 世界坐标半径内视为同一个杂物 (m)
 audio_pulse_sink: "alsa_output.platform-es8388-sound.stereo-fallback"
 audio_alsa_device: "plughw:rockchipes8388,0"
